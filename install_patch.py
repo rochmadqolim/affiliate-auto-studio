@@ -29,8 +29,8 @@ def install(target):
         raise RuntimeError("Ekstrak patch di folder terpisah, bukan di dalam instalasi.")
     ensure_stopped()
     main=target/"backend/main.py"
-    if not main.is_file() or not re.search(r'version\s*=\s*["\']0\.2\.0["\']',main.read_text(encoding="utf-8")):
-        raise RuntimeError("Patch ini membutuhkan instalasi v0.2.0.")
+    if not main.is_file() or not re.search(r'version\s*=\s*["\']0\.2\.1["\']',main.read_text(encoding="utf-8")):
+        raise RuntimeError("Patch ini membutuhkan instalasi v0.2.1.")
     python=target/(".venv/Scripts/python.exe" if os.name=="nt" else ".venv/bin/python")
     if not python.is_file():raise RuntimeError("Virtual environment instalasi tidak ditemukan.")
     files=json.loads((HERE/"manifest.json").read_text(encoding="utf-8"))
@@ -39,7 +39,7 @@ def install(target):
         if not path.resolve().is_relative_to(PAYLOAD.resolve()) or not (target/rel).resolve().is_relative_to(target):raise RuntimeError("Invalid path")
         if sha(path)!=digest:raise RuntimeError("Checksum gagal: "+rel)
     subprocess.run([str(python),"-c","import PIL,numpy,fastapi,uvicorn; print('Dependencies visual OK')"],check=True,cwd=target)
-    backup=target/"patch_backups"/datetime.now().strftime("v0.2.0-%Y%m%d-%H%M%S-%f")
+    backup=target/"patch_backups"/datetime.now().strftime("v0.2.1-%Y%m%d-%H%M%S-%f")
     backup.mkdir(parents=True)
     records={}
     for rel in files:
@@ -59,7 +59,7 @@ def install(target):
         # Smoke check with isolated data; do not touch actual projects or models.
         with tempfile.TemporaryDirectory(prefix="aas-update-smoke-") as temp:
             env={**os.environ,"AAS_DATA_DIR":temp,"AAS_MODELS_DIR":str(Path(temp)/"models")}
-            subprocess.run([str(python),"-c","from backend.main import app; assert app.version=='0.2.1'; print('Backend OK',app.version)"],check=True,cwd=target,env=env)
+            subprocess.run([str(python),"-c","from backend.main import app; assert app.version=='0.2.2'; print('Backend OK',app.version)"],check=True,cwd=target,env=env)
         index=(target/"frontend/dist/index.html").read_text(encoding="utf-8")
         for asset in re.findall(r'(?:src|href)="(/assets/[^"]+)"',index):
             if not (target/"frontend/dist"/asset.lstrip("/")).is_file():raise RuntimeError("Missing frontend asset "+asset)
@@ -70,7 +70,7 @@ def install(target):
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("target",nargs="?");parser.add_argument("--restore",type=Path)
     args=parser.parse_args()
-    target=Path(args.target or input("Folder instalasi v0.2.0 (contoh D:\\AffiliateAutoStudio-v0.1.0): ").strip().strip('"')).resolve()
+    target=Path(args.target or input("Folder instalasi v0.2.1 (contoh D:\\AffiliateAutoStudio-v0.1.0): ").strip().strip('"')).resolve()
     if args.restore:
         ensure_stopped();backup=args.restore.resolve()
         if not backup.is_relative_to(target/"patch_backups"):raise RuntimeError("Pilih backup di patch_backups instalasi.")

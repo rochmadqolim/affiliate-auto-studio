@@ -50,6 +50,12 @@ def emit_visual(cue,config,event):
     f=font(c.font,c.weight,c.italic,c.size)
     maxwidth=min(972,int(1080*c.width/100))-2*(c.stroke+c.shadow+12)
     if c.effect=="single": groups=[[[i]] for i in range(len(tokens))]
+    elif c.effect in {"impact","split"}:
+        # Force a two-level hierarchy without reordering spoken words.
+        groups=[]
+        for i in range(0,len(tokens),min(c.max_words,6)):
+            ids=list(range(i,min(i+min(c.max_words,6),len(tokens))))
+            groups.append([ids[:-1],ids[-1:]] if len(ids)>1 and c.max_lines>1 else [ids])
     else:groups=chunks(tokens,c,f,maxwidth)
     intervals=word_intervals(cue)
     index_group={i:g for g,lines in enumerate(groups) for line in lines for i in line}
@@ -79,13 +85,23 @@ def emit_visual(cue,config,event):
         height=len(lines)*step
         margin=36+c.stroke+c.shadow
         y=int(max(margin,min(1920-margin-height-20,1920*c.y/100-height/2)))
-        for line,w in zip(lines,widths):
+        for line_no,(line,w) in enumerate(zip(lines,widths)):
+            line_size=size
+            if c.effect in {"impact","split"} and len(lines)>1 and line_no==0:
+                line_size=max(10,round(size*.61))
+                w*=line_size/size
             anchor=1080*c.x/100
             x=anchor if c.align=="left" else anchor-w if c.align=="right" else anchor-w/2
+            if c.effect=="split" and len(lines)>1:
+                x=margin+35 if line_no==0 else 1080-margin-35-w
             x=int(max(margin,min(1080-margin-w,x)))
+            if c.effect=="banner":
+                # ASS drawing coordinates; a full-width band, not a per-word box.
+                left=max(24,x-24); right=min(1056,x+int(w)+24)
+                event(a,b,"Visual",r"{\an7\pos("+f"{left},{y-8}"+r")\p1\bord0\shad0\1c"+color(c.background,c.opacity)+r"}m 0 0 l "+f"{right-left} 0 {right-left} {step} 0 {step}"+r"{\p0}",0)
             # Use a separate event per line for real line spacing. All styles share
             # exactly the same alignment/position; libass handles actual word box.
-            if c.opacity and c.effect!="box":
+            if c.opacity and c.effect not in {"box","banner"}:
                 txt=safe_text(" ".join(tokens[i] for i in line))
                 event(a,b,"VisualBackground",r"{\an7\fs"+str(size)+animation(c,b-a,x,y)+r"\1a&HFF&}"+txt,0)
             if c.effect=="box":
@@ -103,8 +119,9 @@ def emit_visual(cue,config,event):
                 col=c.primary
                 if c.effect!="plain":
                     if i==active:col=c.active
+                    elif c.effect in {"impact","split"} and line_no==len(lines)-1:col=c.active
                     elif c.effect=="editorial" and re.sub(r"[^\w]","",tokens[i].lower()) in keywords:col=c.secondary
                 tag=r"\1a&H00&\3a&H00&\4a&H59&"
                 parts.append(r"{\1c"+color(col)+tag+"}"+safe_text(tokens[i]))
-            event(a,b,"Visual",r"{\an7\fs"+str(size)+animation(c,b-a,x,y)+"}"+" ".join(parts),1)
+            event(a,b,"Visual",r"{\an7\fs"+str(line_size)+animation(c,b-a,x,y)+"}"+" ".join(parts),1)
             y+=step

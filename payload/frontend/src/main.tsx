@@ -137,7 +137,7 @@ function App(){
   // source preview plays, not while paused or viewing the burned-in final MP4.
   useEffect(()=>{
     const video=videoRef.current
-    if(!video||activeOutput)return
+    if(!video||activeOutput||visualClip)return
     let frame=0,last=0
     const tick=(now:number)=>{
       if(video.paused||video.ended)return
@@ -151,7 +151,7 @@ function App(){
     video.addEventListener('ended',stop)
     if(!video.paused)start()
     return()=>{cancelAnimationFrame(frame);video.removeEventListener('play',start);video.removeEventListener('pause',stop);video.removeEventListener('ended',stop)}
-  },[p?.id,p?.has_preview,activeOutput?.id])
+  },[p?.id,p?.has_preview,activeOutput?.id,visualClip?.url])
   useEffect(()=>{
     if(p){setAsrModel(p.settings.model);setAsrVocabulary(p.settings.vocabulary??'');setAsrScript(p.settings.reference_script??'')}
   },[p?.id,p?.settings.model,p?.settings.vocabulary,p?.settings.reference_script])
@@ -179,7 +179,7 @@ function App(){
   const merge=(i:number)=>{if(i<draft.length-1)edit([...draft.slice(0,i),{start:draft[i].start,end:draft[i+1].end,text:draft[i].text+' '+draft[i+1].text},...draft.slice(i+2)])}
   const save=()=>p&&action(()=>api<Project>('/projects/'+p.id+'/review',{...payload({revision,cues:draft.map(({start,end,text})=>({start,end,text}))}),method:'PUT'}),'Subtitle tersimpan.')
   const saveConfig=()=>p&&action(async()=>{const next=await api<Project>('/projects/'+p.id+'/render-config',{...payload(renderConfig),method:'PUT'});return next},'Editing settings tersimpan.')
-  const seek=(t:number)=>{setVisualClip(null);if(activeOutput){pendingSeek.current=t;setActiveOutput(null)}else if(videoRef.current){videoRef.current.currentTime=t;setCurrentTime(t)}}
+  const seek=(t:number)=>{setVisualClip(null);if(activeOutput||visualClip){pendingSeek.current=t;setCurrentTime(t);setActiveOutput(null)}else if(videoRef.current){videoRef.current.currentTime=t;setCurrentTime(t)}}
   useEffect(()=>{setVisualClip(null)},[p?.id,p?.revision,p?.settings.motion,p?.settings.auto_zoom,p?.settings.style,p?.settings.caption_mode,dirty,configDirty])
   const previousTranscript=p?.transcript_backups?.at(-1)
   const currentCue=draft.find(c=>c.start<=currentTime&&currentTime<c.end)
@@ -206,8 +206,8 @@ function App(){
           <div className="preview-column">
             <section className="panel preview-panel">
               <div className="section-heading slim"><div><h2>Video preview</h2><p>{visualClip&&!activeOutput?(visualClip.applied?'Preview visual diterapkan':'Preview draft')+' · 3 detik':activeOutput?'Video final':'Video review setelah preprocessing'}</p></div><span className="aspect">9:16</span></div>
-              <div className="video-frame">{visualClip&&!activeOutput&&<video key={visualClip.url} controls playsInline autoPlay src={visualClip.url}/>}<video style={visualClip&&!activeOutput?{display:"none"}:undefined} key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null}}} onTimeUpdate={e=>setCurrentTime(e.currentTarget.currentTime)}/>{!activeOutput&&!visualClip&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}</div>
-              {visualClip&&!activeOutput&&<button className="secondary full" onClick={()=>setVisualClip(null)}>Kembali ke video review · {time(visualClip.start)}</button>}
+              <div className="video-frame">{visualClip&&!activeOutput&&<video key={visualClip.url} controls playsInline autoPlay src={visualClip.url}/>} {(!visualClip||activeOutput)&&<video key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null}}} onTimeUpdate={e=>setCurrentTime(e.currentTarget.currentTime)}/>} {!activeOutput&&!visualClip&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}</div>
+              {visualClip&&!activeOutput&&<button className="secondary full" onClick={()=>{pendingSeek.current=visualClip.start;setCurrentTime(visualClip.start);setVisualClip(null)}}>Kembali ke video review · {time(visualClip.start)}</button>}
               {activeOutput&&<button className="secondary full" onClick={()=>setActiveOutput(null)}><RotateCcw size={15}/> Kembali ke preview</button>}
               <div className="preview-meta"><span>{time(p.duration??0)}</span><span>1080 × 1920 · 30 FPS</span></div>
             </section>
@@ -218,7 +218,7 @@ function App(){
             </section>
           </div>
           <div className="editor-column">
-            <VisualStudio key={p.id} id={p.id} revision={p.revision} disabled={isBusy||working||dirty||configDirty} onRefresh={()=>void refresh()} currentTime={currentTime} hasCues={p.cues.length>0} onClip={(url,start,applied)=>{if(url){videoRef.current?.pause();setActiveOutput(null);setVisualClip({url,start,applied})}else setVisualClip(null)}}/>
+            <VisualStudio key={p.id} id={p.id} revision={p.revision} disabled={isBusy||working||dirty||configDirty} onRefresh={()=>void refresh()} currentTime={currentTime} hasCues={p.cues.length>0} onClip={(url,start,applied)=>{if(url){videoRef.current?.pause();setActiveOutput(null);setCurrentTime(start);setVisualClip({url,start,applied})}else setVisualClip(null)}}/>
             <section className="panel asr-panel">
               <details>
                 <summary><div className="asr-heading"><AudioLines size={20}/><div><h2>Transkripsi ulang</h2><p>Model aktif: {p.settings.model} · Tidak perlu upload atau cut video ulang</p></div></div><ChevronDown size={17}/></summary>

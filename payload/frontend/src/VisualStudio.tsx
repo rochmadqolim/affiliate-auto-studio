@@ -126,9 +126,7 @@ export function VisualStudio({id,revision,disabled,onRefresh,currentTime,hasCues
    {picture&&<img className="visual-preview" alt="Cover preview hasil generator" src={picture}/>}
    {meta&&<small>Frame {meta.index+1}/{meta.count} · {meta.time.toFixed(2)}s · {meta.position} · font {meta.font_size}px · {meta.face_detection_available?meta.faces+' wajah terdeteksi':'fallback komposisi (face detection tidak tersedia)'}</small>}
   </>:<>
-   <div className="visual-actions"><button className="primary" disabled={blocked||!hasCues} onClick={()=>{setPreviewTime(currentTime);setLive(true);if(live&&Math.abs(previewTime-currentTime)<.001){const seq=++generation.current;void run(()=>previewSubtitle(subtitle,currentTime,seq))}}}>Preview dari posisi video</button><button className="secondary" disabled={!live} onClick={()=>setLive(false)}>Stop live preview</button></div>
-   <small>Preview aktual libass 3 detik; otomatis diperbarui selama live preview aktif. Gunakan posisi video utama untuk memilih segmen.</small>
-   {clip&&<small>Preview FFmpeg tersedia di panel Video preview.</small>}
+   <small>Apply Template menyimpan style dan menampilkan cuplikan 3 detik di player utama. Kembali ke video review untuk memilih segmen lain.</small>
   </>}
   {(working||previewBusy)&&<small>Memproses…</small>}{message&&<small>{message}</small>}{error&&<div className="notice danger">{error}</div>}
  </section>

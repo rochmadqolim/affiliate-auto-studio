@@ -27,6 +27,7 @@ class CoverStyle(Visual):
     gradient: bool = True
     line_break: Literal["auto","manual"] = "auto"
     adaptive: bool = True
+    layout: Literal["legacy","editorial","dynamic","minimal","retro","premium","brutalist","collage"] = "legacy"
 
 class SubtitleStyle(Visual):
     secondary: Color = Field("#E4D7C3", pattern=r"^#[0-9a-fA-F]{6}$")
@@ -41,23 +42,29 @@ class SubtitleStyle(Visual):
     opacity: int = Field(0, ge=0, le=100)
     animation: Literal["none","pop","bounce","fade","slide","scale"] = "none"
     mode: Literal["word","phrase"] = "word"
-    effect: Literal["highlight","box","editorial","plain","single"] = "highlight"
+    effect: Literal["highlight","box","editorial","plain","single","impact","split","banner"] = "highlight"
 
 MODELS = {"cover": CoverStyle, "subtitle": SubtitleStyle}
 def preset(kind, name, **settings):
     return {"id":name.lower().replace(" ","-"),"name":name,"builtin":True,
             "config":MODELS[kind](**settings).model_dump()}
 PRESETS = {
-    "cover":[preset("cover","Cinematic Editorial",font="Georgia",italic=True),
-             preset("cover","Dynamic Bold",font="Impact",size=115,accent="#FFDD49",align="left"),
-             preset("cover","Clean Minimalist",font="Segoe UI",weight="normal",size=82,accent="#D8F4E5",stroke=1,shadow=2),
-             preset("cover","Retro Editorial",font="Times New Roman",italic=True,accent="#F4B183",primary="#FFF1D6",align="left")],
+    "cover":[preset("cover","Cinematic Editorial",font="Georgia",italic=True,layout="editorial"),
+             preset("cover","Dynamic Bold",font="Impact",size=115,accent="#FFDD49",align="left",layout="dynamic"),
+             preset("cover","Clean Minimalist",font="Segoe UI",weight="normal",size=82,accent="#D8F4E5",stroke=1,shadow=2,layout="minimal"),
+             preset("cover","Retro Editorial",font="Times New Roman",italic=True,accent="#F4B183",primary="#FFF1D6",align="left",layout="retro"),
+             preset("cover","Premium Cinematic",font="Georgia",size=110,accent="#E7C990",layout="premium"),
+             preset("cover","Brutalist",font="Impact",size=122,primary="#161616",accent="#BFFF65",layout="brutalist",align="left",stroke=0,shadow=0),
+             preset("cover","Creative Collage",font="Arial",size=98,primary="#FFFFFF",accent="#FFAEBA",layout="collage")],
     "subtitle":[preset("subtitle","Karaoke Highlight",size=65),
                 preset("subtitle","Active Word Box",effect="box",size=68,active="#161616",background="#FDE047",opacity=100),
                 preset("subtitle","Editorial Typography",font="Georgia",italic=True,effect="editorial",mode="phrase",animation="fade",size=65),
                 preset("subtitle","Minimalist Caption",weight="normal",effect="plain",mode="phrase",size=53,stroke=2,shadow=1,animation="fade"),
                 preset("subtitle","Single Word Pop",effect="single",max_words=1,size=98,animation="pop"),
-                preset("subtitle","Cinematic Phrase",font="Georgia",mode="phrase",effect="editorial",animation="scale",size=68)]
+                preset("subtitle","Cinematic Phrase",font="Georgia",mode="phrase",effect="editorial",animation="scale",size=68),
+                preset("subtitle","Bold Impact",font="Impact",effect="impact",mode="phrase",size=94,animation="pop",max_words=5,max_lines=2),
+                preset("subtitle","Split Typography",font="Arial",effect="split",mode="phrase",size=84,animation="slide",max_words=6,max_lines=2),
+                preset("subtitle","Solid Banner",effect="banner",mode="phrase",size=62,background="#222233",opacity=92,animation="fade",max_words=7)]
 }
 
 class TemplateStore:
@@ -77,7 +84,7 @@ class TemplateStore:
     def list(self,kind):
         with self.lock:
             d=self.load()[kind]
-            return {"templates":PRESETS[kind]+d["custom"],"default":d["default"]}
+            return {"templates":PRESETS[kind]+[{**t,"config":MODELS[kind].model_validate(t["config"]).model_dump()} for t in d["custom"]],"default":d["default"]}
     def default(self,kind):
         d=self.list(kind)
         return next((t["config"] for t in d["templates"] if t["id"]==d["default"]),None)

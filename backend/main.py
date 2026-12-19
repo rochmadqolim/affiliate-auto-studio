@@ -3,9 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from threading import RLock
+from threading import RLock, Event, Thread
 from typing import Literal
-import copy, json, os, re, shutil, sqlite3, subprocess, uuid, time, tempfile
+import logging, copy, json, os, re, shutil, sqlite3, subprocess, uuid, time, tempfile
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,6 +20,8 @@ from PIL import Image
 from starlette.background import BackgroundTask
 from engine.model_catalog import ModelName, MODELS_CATALOG, model_path, model_ready
 
+from backend.daily_logging import LOG, configure, measured
+
 ROOT=Path(__file__).resolve().parents[1]
 DATA=Path(os.getenv("AAS_DATA_DIR",str(ROOT))).resolve()
 PROJECTS=DATA/"projects"
@@ -30,6 +32,7 @@ DIST=ROOT/"frontend"/"dist"
 DB=DATA/"studio.sqlite3"
 TEMPLATES=TemplateStore(DATA/"visual_templates.json")
 VISUAL_LOCK=RLock()
+LOG_HANDLER=configure(DATA/"logs")
 for p in (PROJECTS,OUTPUT,MUSIC,MODELS):
     p.mkdir(parents=True,exist_ok=True)
 LOCK=RLock()
@@ -188,8 +191,10 @@ def hotwords_for(settings):
                      if x and x.strip())[:420]
 
 def transcribe_prepared(pid,prepared,total,settings,base,span):
-    raw=transcribe(prepared,model_path(MODELS,settings["model"]),progress(pid,base,span),
-                   hotwords=hotwords_for(settings))
+    with measured("transcription",pid):
+        raw=transcribe(prepared,model_path(MODELS,settings["model"]),progress(pid,base,span),
+                       hotwords=hotwords_for(settings))
+    LOG.info("transcription project=%s model=%s cues=%s",pid,settings["model"],len(raw))
     clipped=[]
     for c in raw:
         if c["start"]>=total:
@@ -211,8 +216,10 @@ def process_job(pid):
         update(pid,status="processing",progress=0,message="Memeriksa video",error=None,stage=phase)
         prepared=f/"prepared.mp4"
         if not prepared.exists():
-            prepared=prepare(f/p["original_file"],f,p["settings"],progress(pid,0,55))
+            with measured("preprocess",pid):
+                prepared=prepare(f/p["original_file"],f,p["settings"],progress(pid,0,55))
         total=duration(prepared)
+        LOG.info("prepared project=%s duration_s=%.3f bytes=%s",pid,total,prepared.stat().st_size)
         update(pid,duration=total,progress=55,stage="transcribe",message="Memulai transkripsi")
         phase="transcribe"
         cues=transcribe_prepared(pid,prepared,total,p["settings"],55,45)
@@ -223,6 +230,7 @@ def process_job(pid):
             save_review_files(p,original=True)
             put(p)
     except Exception as exc:
+        LOG.exception("process failed project=%s stage=%s",pid,phase)
         update(pid,status="error",stage=phase,message=str(exc)[:2000],error=str(exc)[:4000])
 
 def backup_transcript(p):
@@ -258,6 +266,7 @@ def retranscribe_job(pid,settings,previous_status,previous_stage):
             save_review_files(p,original=True)
             put(p)
     except Exception as exc:
+        LOG.exception("retranscription failed project=%s",pid)
         # Inference errors do not change the existing reviewed captions/approval.
         update(pid,status=previous_status,stage=previous_stage,progress=100,
                message="Transkripsi ulang gagal: "+str(exc)[:1900],error=str(exc)[:4000])
@@ -276,14 +285,18 @@ def render_job(pid):
         cover_error=None
         try:
             if not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
-            cover_meta=generate(folder(pid)/"prepared.mp4",p["cues"],hook_for(p),
+            with measured("cover_render",pid):
+                cover_meta=generate(folder(pid)/"prepared.mp4",p["cues"],hook_for(p),
                 s.get("cover_visual") or TEMPLATES.default("cover") or CoverStyle().model_dump(),
                 out/"cover.jpg",s.get("cover_index",0),s.get("cover_keywords",""),ranked_for(p,hook_for(p)))
             write_json(out/"cover_metadata.json",cover_meta)
         except Exception as exc:
+            LOG.exception("cover render failed project=%s",pid)
             cover_error=str(exc)
             (out/"cover-error.txt").write_text(cover_error,encoding="utf-8")
-        final=render(folder(pid)/"prepared.mp4",out,direction,s,p["duration"],music,progress(pid,5,95))
+        with measured("final_render",pid):
+            final=render(folder(pid)/"prepared.mp4",out,direction,s,p["duration"],music,progress(pid,5,95))
+        LOG.info("render output project=%s bytes=%s duration_s=%.3f",pid,final.stat().st_size,p["duration"])
         if not final.exists() or final.stat().st_size==0:
             raise RuntimeError("Hasil render tidak ditemukan.")
         with LOCK:
@@ -292,11 +305,26 @@ def render_job(pid):
             p.update(status="rendered",stage="done",progress=100,message="Video final selesai"+("; cover gagal: "+cover_error if cover_error else ""),error=None)
             put(p)
     except Exception as exc:
+        LOG.exception("render failed project=%s",pid)
         if out:
             (out/"render-error.txt").write_text(str(exc),encoding="utf-8")
         update(pid,status="error",stage="render",message=str(exc)[:2000],error=str(exc)[:4000])
 
-app=FastAPI(title="Affiliate Auto Studio",version="0.2.0")
+@asynccontextmanager
+async def lifespan(app):
+    stop=Event()
+    def daily_tick():
+        while not stop.wait(20):
+            try: LOG_HANDLER.rotate()
+            except OSError: LOG.exception("log rotation failed")
+    thread=Thread(target=daily_tick,daemon=True,name="log-retention")
+    thread.start()
+    LOG.info("system event=start version=0.2.1 logical_cpus=%s",os.cpu_count())
+    try: yield
+    finally:
+        stop.set();thread.join(timeout=1)
+        LOG.info("system event=shutdown")
+app=FastAPI(title="Affiliate Auto Studio",version="0.2.1",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -306,7 +334,18 @@ async def local_origin(request:Request,call_next):
         # CLI clients have no Origin. Browser cross-origin submissions are rejected.
         if origin and origin not in {"http://localhost:8765","http://127.0.0.1:8765","http://localhost:5173","http://127.0.0.1:5173"}:
             return JSONResponse({"detail":"Origin tidak diizinkan."},status_code=403)
-    return await call_next(request)
+    start=time.perf_counter()
+    try:
+        response=await call_next(request)
+    except Exception:
+        LOG.exception("api method=%s path=%s",request.method,request.url.path)
+        raise
+    if request.url.path.startswith("/api/"):
+        # Suppress noisy successful polling; keep failures and all mutations.
+        if response.status_code>=400 or request.method!="GET" or request.url.path not in ("/api/health","/api/projects") and not re.fullmatch(r"/api/projects/[^/]+",request.url.path):
+            LOG.log(logging.WARNING if response.status_code>=400 else logging.INFO,
+                    "api method=%s path=%s status=%s elapsed_ms=%.1f",request.method,request.url.path,response.status_code,(time.perf_counter()-start)*1000)
+    return response
 
 @app.get("/api/health")
 def health():
@@ -317,7 +356,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.2.0"}
+            "output_dir":str(OUTPUT),"version":"0.2.1"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -515,6 +554,8 @@ class CoverRequest(BaseModel):
 class SubtitleRequest(BaseModel):
     config: SubtitleStyle|None=None
     time: float=Field(default=0,ge=0)
+    applied: bool=False
+    visual_revision: int|None=None
 
 @app.get("/api/templates/{kind}")
 def get_templates(kind:Literal["cover","subtitle"]):
@@ -539,11 +580,11 @@ def ranked_for(p,hook):
 @app.get("/api/projects/{pid}/visuals")
 def visual_state(pid:str):
     p=get(pid); s=p["settings"]
-    return {"hook":hook_for(p),"manual_hook":s.get("hook_text",""),
+    return {"visual_revision":p.get("visual_revision",0),"hook":hook_for(p),"manual_hook":s.get("hook_text",""),
             "script_hook":extract_hook(s.get("reference_script","")),
             "keywords":s.get("cover_keywords",""),"index":s.get("cover_index",0),
-            "cover":s.get("cover_visual") or TEMPLATES.default("cover") or CoverStyle().model_dump(),
-            "subtitle":s.get("subtitle_visual"),
+            "cover":CoverStyle.model_validate(s.get("cover_visual") or TEMPLATES.default("cover") or {}).model_dump(),
+            "subtitle":SubtitleStyle.model_validate(s["subtitle_visual"]).model_dump() if s.get("subtitle_visual") else None,
             "has_cover":(folder(pid)/"cover_preview.jpg").exists()}
 
 @app.put("/api/projects/{pid}/visuals/cover")
@@ -562,6 +603,8 @@ def apply_subtitle(pid:str,body:SubtitleRequest):
     with LOCK:
         p=get(pid); ensure_idle(p)
         p["settings"]["subtitle_visual"]=body.config.model_dump() if body.config else None
+        p["visual_revision"]=p.get("visual_revision",0)+1
+        LOG.info("subtitle apply project=%s visual_revision=%s subtitle_revision=%s effect=%s",pid,p["visual_revision"],p["revision"],body.config.effect if body.config else "legacy")
         return public(put(p))
 
 @app.post("/api/projects/{pid}/visuals/cover-preview")
@@ -573,7 +616,8 @@ def cover_preview(pid:str,body:CoverRequest):
     if not hook: raise HTTPException(422,"Isi Hook terlebih dahulu.")
     with VISUAL_LOCK:
         try:
-            meta=generate(prepared,p["cues"],hook,body.config.model_dump(),folder(pid)/"cover_preview.jpg",body.index,body.keywords,ranked_for(p,hook))
+            with measured("cover_preview",pid):
+                meta=generate(prepared,p["cues"],hook,body.config.model_dump(),folder(pid)/"cover_preview.jpg",body.index,body.keywords,ranked_for(p,hook))
         except (ValueError,RuntimeError,subprocess.SubprocessError) as exc: raise HTTPException(422,str(exc))
     return {k:v for k,v in meta.items() if k!="ranked"}
 
@@ -589,10 +633,17 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
     prepared=folder(pid)/"prepared.mp4"
     if not prepared.exists() or not p["duration"]: raise HTTPException(409,"Prepared video belum tersedia.")
     if not p["cues"]: raise HTTPException(422,"Subtitle belum tersedia.")
-    s={**p["settings"],"subtitle_visual":body.config.model_dump() if body.config else None}
+    if body.applied and body.visual_revision!=p.get("visual_revision",0):
+        raise HTTPException(409,"Visual revision berubah. Apply ulang.")
+    s=dict(p["settings"])
+    if not body.applied:s["subtitle_visual"]=body.config.model_dump() if body.config else None
     d=analyze(copy.deepcopy(p["cues"]),s["product"],s["problem"],s["framework"],s["style"],p["duration"])
     # Output-side seek deliberately keeps absolute ASS timestamps and zoom timing.
     start=min(body.time,max(0,p["duration"]-.3))
+    if body.applied and not any(c["end"]>start and c["start"]<start+3 for c in p["cues"]):
+        # Show the closest spoken cue instead of a blank styled clip.
+        nearest=min(p["cues"],key=lambda c:abs(c["start"]-start))
+        start=max(0,min(nearest["start"],p["duration"]-.3))
     length=min(3,p["duration"]-start)
     temp=Path(tempfile.mkdtemp(prefix="aas-preview-"))
     try:
@@ -601,11 +652,12 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
              "-vf",",".join(video_filters(d,s)+["scale=360:640"]),"-ss",str(start),"-t",str(length),
              "-map","0:v:0","-map","0:a:0","-c:v","libx264","-threads","2","-preset","ultrafast","-pix_fmt","yuv420p",
              "-c:a","aac","-movflags","+faststart","preview.mp4"]
-        with VISUAL_LOCK:
+        with VISUAL_LOCK, measured("subtitle_preview",pid):
             result=subprocess.run(cmd,cwd=temp,capture_output=True,text=True,timeout=180)
         if result.returncode: raise RuntimeError(result.stderr[-2000:])
-        return FileResponse(temp/"preview.mp4",media_type="video/mp4",background=BackgroundTask(shutil.rmtree,temp,ignore_errors=True))
+        return FileResponse(temp/"preview.mp4",media_type="video/mp4",headers={"Cache-Control":"no-store","X-Preview-Start":str(start),"X-Visual-Revision":str(p.get("visual_revision",0))},background=BackgroundTask(shutil.rmtree,temp,ignore_errors=True))
     except Exception as exc:
+        LOG.exception("subtitle preview failed project=%s",pid)
         shutil.rmtree(temp,ignore_errors=True)
         raise HTTPException(422,"Preview gagal: "+str(exc))
 

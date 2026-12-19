@@ -120,6 +120,7 @@ function App(){
   const [asrScript,setAsrScript]=useState('')
   const [asrVocabulary,setAsrVocabulary]=useState('')
   const [activeOutput,setActiveOutput]=useState<Output|null>(null)
+  const [visualClip,setVisualClip]=useState<{url:string;start:number;applied:boolean}|null>(null)
   const videoRef=useRef<HTMLVideoElement>(null)
   const pendingSeek=useRef<number|null>(null)
   const importRef=useRef<HTMLInputElement>(null)
@@ -157,7 +158,7 @@ function App(){
   const replaceProject=(next:Project)=>{setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
   const choose=(id:string|null)=>{
     if((dirty||configDirty)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
-    setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setError('');setNotice('')
+    setVisualClip(null);setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setError('');setNotice('')
   }
   const action=async(fn:()=>Promise<Project>,message?:string)=>{
     setWorking(true);setError('');setNotice('')
@@ -178,7 +179,8 @@ function App(){
   const merge=(i:number)=>{if(i<draft.length-1)edit([...draft.slice(0,i),{start:draft[i].start,end:draft[i+1].end,text:draft[i].text+' '+draft[i+1].text},...draft.slice(i+2)])}
   const save=()=>p&&action(()=>api<Project>('/projects/'+p.id+'/review',{...payload({revision,cues:draft.map(({start,end,text})=>({start,end,text}))}),method:'PUT'}),'Subtitle tersimpan.')
   const saveConfig=()=>p&&action(async()=>{const next=await api<Project>('/projects/'+p.id+'/render-config',{...payload(renderConfig),method:'PUT'});return next},'Editing settings tersimpan.')
-  const seek=(t:number)=>{if(activeOutput){pendingSeek.current=t;setActiveOutput(null)}else if(videoRef.current){videoRef.current.currentTime=t;setCurrentTime(t)}}
+  const seek=(t:number)=>{setVisualClip(null);if(activeOutput){pendingSeek.current=t;setActiveOutput(null)}else if(videoRef.current){videoRef.current.currentTime=t;setCurrentTime(t)}}
+  useEffect(()=>{setVisualClip(null)},[p?.id,p?.revision,p?.settings.motion,p?.settings.auto_zoom,p?.settings.style,p?.settings.caption_mode,dirty,configDirty])
   const previousTranscript=p?.transcript_backups?.at(-1)
   const currentCue=draft.find(c=>c.start<=currentTime&&currentTime<c.end)
   const activeWord=currentCue&&renderConfig.caption_mode==='word'?activeWordIndex(currentCue,currentTime):-1
@@ -190,7 +192,7 @@ function App(){
       <button className={'new-button '+(!selected?'selected':'')} disabled={working} onClick={()=>choose(null)}><Plus size={19}/> Project baru</button>
       <div className="sidebar-heading"><History size={15}/> Project history <span>{projects.length}</span></div>
       <div className="project-list">{projects.length===0?<p>Belum ada project.</p>:projects.map(item=><button key={item.id} onClick={()=>choose(item.id)} disabled={working} className={'project-item '+(item.id===selected?'active':'')}><div className="project-icon"><Film size={17}/></div><div><strong>{item.settings.product}</strong><small>{item.settings.framework} · {statusLabels[item.status]}</small></div>{item.status==='rendered'&&<CheckCircle2 size={15} className="success-icon"/>}</button>)}</div>
-      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v0.2.0 · Offline-first</small></div>
+      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v0.2.1 · Offline-first</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten. Studio akan mengurus editing.'}</p></div><div className="header-right">{p?<Badge p={p}/>:<span className="local-tag"><HardDrive size={15}/> Local processing</span>}</div></header>
@@ -203,8 +205,9 @@ function App(){
         {p.has_preview&&<div className="editor-grid">
           <div className="preview-column">
             <section className="panel preview-panel">
-              <div className="section-heading slim"><div><h2>Video preview</h2><p>{activeOutput?'Video final':'Video setelah preprocessing'}</p></div><span className="aspect">9:16</span></div>
-              <div className="video-frame"><video key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null}}} onTimeUpdate={e=>setCurrentTime(e.currentTarget.currentTime)}/>{!activeOutput&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}</div>
+              <div className="section-heading slim"><div><h2>Video preview</h2><p>{visualClip&&!activeOutput?(visualClip.applied?'Preview visual diterapkan':'Preview draft')+' · 3 detik':activeOutput?'Video final':'Video review setelah preprocessing'}</p></div><span className="aspect">9:16</span></div>
+              <div className="video-frame">{visualClip&&!activeOutput&&<video key={visualClip.url} controls playsInline autoPlay src={visualClip.url}/>}<video style={visualClip&&!activeOutput?{display:"none"}:undefined} key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null}}} onTimeUpdate={e=>setCurrentTime(e.currentTarget.currentTime)}/>{!activeOutput&&!visualClip&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}</div>
+              {visualClip&&!activeOutput&&<button className="secondary full" onClick={()=>setVisualClip(null)}>Kembali ke video review · {time(visualClip.start)}</button>}
               {activeOutput&&<button className="secondary full" onClick={()=>setActiveOutput(null)}><RotateCcw size={15}/> Kembali ke preview</button>}
               <div className="preview-meta"><span>{time(p.duration??0)}</span><span>1080 × 1920 · 30 FPS</span></div>
             </section>
@@ -215,7 +218,7 @@ function App(){
             </section>
           </div>
           <div className="editor-column">
-            <VisualStudio key={p.id} id={p.id} revision={p.revision} disabled={isBusy||working||dirty||configDirty} onRefresh={()=>void refresh()} currentTime={currentTime} hasCues={p.cues.length>0}/>
+            <VisualStudio key={p.id} id={p.id} revision={p.revision} disabled={isBusy||working||dirty||configDirty} onRefresh={()=>void refresh()} currentTime={currentTime} hasCues={p.cues.length>0} onClip={(url,start,applied)=>{if(url){videoRef.current?.pause();setActiveOutput(null);setVisualClip({url,start,applied})}else setVisualClip(null)}}/>
             <section className="panel asr-panel">
               <details>
                 <summary><div className="asr-heading"><AudioLines size={20}/><div><h2>Transkripsi ulang</h2><p>Model aktif: {p.settings.model} · Tidak perlu upload atau cut video ulang</p></div></div><ChevronDown size={17}/></summary>
@@ -248,7 +251,7 @@ function App(){
               <div className="review-footer"><div><small>{dirty?'Simpan perubahan untuk membatalkan approval lama.':'Perubahan teks/timestamp menggunakan estimasi timing kata.'}</small><small>{p.subtitle_source==='imported'?'Sumber: SRT impor':p.subtitle_source==='whisper'?'Sumber: Whisper lokal':'Sumber: manual/belum tersedia'}</small></div><button className="secondary" disabled={!dirty||working||isBusy||configDirty} onClick={save}>Simpan subtitle</button><button className="primary" disabled={dirty||configDirty||working||isBusy||!draft.length||!!approved} onClick={()=>action(()=>api('/projects/'+p.id+'/approve',payload({revision})),'Subtitle disetujui.')}><Check size={16}/> {approved?'Disetujui':'Approve'}</button></div>
             </section>
             <section className="panel render-card"><div className="section-heading"><div className="section-icon"><Film size={20}/></div><div><h2>Final rendering</h2><p>MP4 · H.264 / AAC · 1080 × 1920</p></div></div><button className="primary large full" disabled={!approved||dirty||configDirty||isBusy||working} onClick={()=>action(()=>api('/projects/'+p.id+'/render',payload({revision})))}><Film size={18}/>{p.outputs.length?'Render ulang':'Render final'}<ArrowRight size={17}/></button>{!approved&&<small>Approval subtitle diperlukan sebelum rendering.</small>}</section>
-            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>final.mp4 · Subtitle rev {o.revision}</small>{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download="cover.jpg">Download cover.jpg</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}</div><button className="icon-btn" title="Preview hasil" onClick={()=>setActiveOutput(o)}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});setNotice('Folder dibuka.')}catch(e){setError((e as Error).message)}}}><FolderOpen size={18}/></button></div>)}</section>}
+            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>final.mp4 · Subtitle rev {o.revision}</small>{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download="cover.jpg">Download cover.jpg</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}</div><button className="icon-btn" title="Preview hasil" onClick={()=>{setVisualClip(null);setActiveOutput(o)}}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});setNotice('Folder dibuka.')}catch(e){setError((e as Error).message)}}}><FolderOpen size={18}/></button></div>)}</section>}
           </div>
         </div>}
       </>}
