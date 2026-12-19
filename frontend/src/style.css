@@ -20,3 +20,6 @@
 .visual-fields input[type=color]{height:36px;width:100%;padding:3px;cursor:pointer}
 .visual-studio details summary{cursor:pointer}
 .template-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:9px;max-height:440px;overflow:auto;padding:4px 2px}.template-card{display:flex;flex-direction:column;gap:7px;padding:5px;border:1px solid #3e4250;background:#222530;border-radius:9px;text-align:left;color:#e9eaf0;cursor:pointer;min-width:0}.template-card.selected{border:2px solid #bba6ff;box-shadow:0 0 0 2px #8b5cf633}.template-card img,.custom-sample{width:100%;aspect-ratio:9/12;object-fit:contain;background:#141721;border-radius:5px}.template-card strong{font-size:11px;line-height:1.25;padding:3px}.custom-sample{display:grid;place-items:center;text-align:center;font-weight:bold}
+/* Overlay follows the same 9:16 content rectangle as video object-fit: contain. */
+.realtime-subtitle{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;overflow:hidden}
+.realtime-subtitle canvas{display:block;width:100%;height:100%;object-fit:contain}

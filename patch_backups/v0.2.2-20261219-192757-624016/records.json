@@ -1,0 +1,17 @@
+{
+  "backend/main.py": true,
+  "frontend/dist/assets/index-BmHl8tSf.css": false,
+  "frontend/dist/assets/index-BvYF4Zdc.js": false,
+  "frontend/dist/index.html": true,
+  "frontend/package-lock.json": true,
+  "frontend/package.json": true,
+  "frontend/src/SubtitleOverlay.tsx": false,
+  "frontend/src/VisualStudio.tsx": true,
+  "frontend/src/assOverlay.ts": false,
+  "frontend/src/main.tsx": true,
+  "frontend/src/style.css": true,
+  "frontend/tests/ass-fixtures.json": false,
+  "frontend/tests/overlay.mjs": false,
+  "tests/test_v023.py": false,
+  "tests/ui_v023.py": false
+}

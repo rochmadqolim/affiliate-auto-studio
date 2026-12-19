@@ -319,12 +319,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.2.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.2.3 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.2.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.2.3",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -356,7 +356,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.2.1"}
+            "output_dir":str(OUTPUT),"version":"0.2.3"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -598,14 +598,38 @@ def apply_cover(pid:str,body:CoverRequest):
         p["settings"].update(cover_visual=body.config.model_dump(),hook_text=body.hook.strip(),cover_keywords=body.keywords,cover_index=body.index)
         return public(put(p))
 
+def subtitle_overlay_data(p):
+    """Build the same ASS captions as final render, without video encoding."""
+    settings={**p["settings"],"motion":False}
+    direction=analyze(copy.deepcopy(p["cues"]),settings["product"],settings["problem"],
+                      settings["framework"],settings["style"],p["duration"] or 0)
+    return {"revision":p["revision"],"visual_revision":p.get("visual_revision",0),
+            "ass":build_ass(direction,settings)}
+
+@app.get("/api/projects/{pid}/visuals/subtitle-overlay")
+def get_subtitle_overlay(pid:str):
+    p=get(pid)
+    try:
+        with measured("subtitle_overlay",pid):
+            data=subtitle_overlay_data(p)
+    except (ValueError,RuntimeError) as exc:
+        raise HTTPException(422,str(exc))
+    return JSONResponse(data,headers={"Cache-Control":"no-store"})
+
 @app.put("/api/projects/{pid}/visuals/subtitle")
 def apply_subtitle(pid:str,body:SubtitleRequest):
     with LOCK:
         p=get(pid); ensure_idle(p)
         p["settings"]["subtitle_visual"]=body.config.model_dump() if body.config else None
         p["visual_revision"]=p.get("visual_revision",0)+1
+        # Validate the full timeline before committing; no FFmpeg execution.
+        try:
+            with measured("subtitle_overlay",pid):
+                overlay=subtitle_overlay_data(p)
+        except (ValueError,RuntimeError) as exc:
+            raise HTTPException(422,str(exc))
         LOG.info("subtitle apply project=%s visual_revision=%s subtitle_revision=%s effect=%s",pid,p["visual_revision"],p["revision"],body.config.effect if body.config else "legacy")
-        return public(put(p))
+        return {**public(put(p)),"subtitle_overlay":overlay}
 
 @app.post("/api/projects/{pid}/visuals/cover-preview")
 def cover_preview(pid:str,body:CoverRequest):
