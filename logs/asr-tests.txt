@@ -1,0 +1,11 @@
+test_catalog (tests.test_asr_upgrade.ASRUpgrade.test_catalog) ... ok
+test_real_small_id_cpu (tests.test_asr_upgrade.ASRUpgrade.test_real_small_id_cpu) ... [1797674940.665233] [c1348a4d8d3f:8    :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+ok
+test_retranscribe_preserves_and_invalidates (tests.test_asr_upgrade.ASRUpgrade.test_retranscribe_preserves_and_invalidates) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.753s
+
+OK
+Small-ID real CPU INT8 inference: 2 cues, 11 word timestamps. Synthetic speech only.
+API: revision guard, model availability, backup, approval invalidation, failed inference preservation PASS.

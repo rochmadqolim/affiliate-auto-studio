@@ -1,0 +1,11 @@
+test_active_word_has_own_color_and_true_pauses (tests.test_motion.MotionTests.test_active_word_has_own_color_and_true_pauses) ... ok
+test_actual_render_pixels (tests.test_motion.MotionTests.test_actual_render_pixels) ... ok
+test_edited_cue_uses_estimated_alignment (tests.test_motion.MotionTests.test_edited_cue_uses_estimated_alignment) ... ok
+test_negation_preserved (tests.test_motion.MotionTests.test_negation_preserved) ... ok
+test_stage_labels_not_burned_in (tests.test_motion.MotionTests.test_stage_labels_not_burned_in) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.725s
+
+OK
+Rendered H.264: word 1 yellow, pause no yellow, word 4 yellow.
