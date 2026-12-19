@@ -326,12 +326,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.3.0 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.3.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.3.0",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.3.1",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -363,7 +363,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.3.0"}
+            "output_dir":str(OUTPUT),"version":"0.3.1"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -402,7 +402,7 @@ def create_project(config:str=Form(...),video:UploadFile=File(...)):
         video.file.close()
     settings=s.model_dump()
     settings["cover_visual"]=TEMPLATES.default("cover") or CoverStyle().model_dump()
-    if default:=TEMPLATES.default("subtitle"): settings["subtitle_visual"]=default
+    settings["subtitle_visual"]=TEMPLATES.active_subtitle_default()
     p=put({"id":pid,"created_at":now(),"settings":settings,"original_name":video.filename,
            "original_file":name,"status":"queued","stage":"prepare","progress":0,"message":"Dalam antrean",
            "error":None,"duration":None,"cues":[],"revision":0,"approved_revision":None,"subtitle_source":None,"outputs":[]})
@@ -641,7 +641,7 @@ class SubtitleRequest(BaseModel):
 
 @app.get("/api/templates/{kind}")
 def get_templates(kind:Literal["cover","subtitle"]):
-    return TEMPLATES.list(kind)
+    return TEMPLATES.active_subtitles() if kind=="subtitle" else TEMPLATES.list(kind)
 
 @app.post("/api/templates/{kind}")
 def mutate_template(kind:Literal["cover","subtitle"],body:TemplateMutation):

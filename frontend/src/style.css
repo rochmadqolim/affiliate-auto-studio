@@ -68,3 +68,18 @@
 .smart-upload{position:relative;overflow:hidden;cursor:pointer}
 .smart-upload input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 @media(max-width:520px){.simple-preview{grid-template-columns:1fr}.smart-stage{max-width:240px;margin:auto}.simple-template-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Three-choice subtitle workflow; keep the same real-time video canvas. */
+.simple-subtitle{display:flex;flex-direction:column;gap:14px}
+.simple-subtitle h3{font-size:15px;margin:0}
+.simple-subtitle-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.simple-subtitle-grid .subtitle-choice{padding:6px;gap:6px;min-width:0}
+.simple-subtitle-grid .subtitle-choice img{aspect-ratio:9/16;object-fit:contain}
+.simple-subtitle-grid .subtitle-choice strong{font-size:12px;padding:0 2px}
+.simple-subtitle-grid .subtitle-choice small{font-size:11px;line-height:1.4;padding:0 2px 4px;overflow-wrap:anywhere}
+.simple-subtitle-grid .subtitle-choice.selected{border:1px solid #d3ed96;box-shadow:0 0 0 1px #d3ed96}
+.simple-subtitle-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#171a1c;border:1px solid #353a41;border-radius:9px;flex-wrap:wrap}
+.simple-subtitle-status{display:flex;flex-direction:column;gap:4px;flex:1;min-width:140px}
+.simple-subtitle-status strong{font-size:13px;overflow-wrap:anywhere}
+.simple-subtitle-actions .primary{white-space:normal}
+@media(max-width:480px){.simple-subtitle-grid{gap:6px}.simple-subtitle-grid .subtitle-choice strong{font-size:11px}.simple-subtitle-grid .subtitle-choice small{font-size:10px}.simple-subtitle-actions .primary{width:100%}}

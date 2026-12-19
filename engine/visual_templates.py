@@ -73,6 +73,12 @@ PRESETS = {
                 preset("subtitle","Solid Banner",effect="banner",mode="phrase",size=62,background="#222233",opacity=92,animation="fade",max_words=7)]
 }
 
+# Old presets and custom records remain available to legacy documents and
+# internal compatibility tests. Only these three are offered to current users.
+ACTIVE_SUBTITLE_IDS=("karaoke-highlight","active-word-box","solid-banner")
+ACTIVE_SUBTITLE_PRESETS=[next(p for p in PRESETS["subtitle"] if p["id"]==ident) for ident in ACTIVE_SUBTITLE_IDS]
+
+
 class TemplateStore:
     def __init__(self,path:Path):
         self.path=path
@@ -94,6 +100,16 @@ class TemplateStore:
     def default(self,kind):
         d=self.list(kind)
         return next((t["config"] for t in d["templates"] if t["id"]==d["default"]),None)
+    def active_subtitles(self):
+        """Fixed catalog; do not mutate the stored legacy/custom template file."""
+        with self.lock:
+            default=self.load()["subtitle"]["default"]
+            if default not in ACTIVE_SUBTITLE_IDS:
+                default=ACTIVE_SUBTITLE_IDS[0]
+            return {"templates":ACTIVE_SUBTITLE_PRESETS,"default":default}
+    def active_subtitle_default(self):
+        catalog=self.active_subtitles()
+        return next(t["config"].copy() for t in catalog["templates"] if t["id"]==catalog["default"])
     def change(self,kind,action,tid=None,name=None,config=None):
         with self.lock:
             data=self.load(); d=data[kind]; items=PRESETS[kind]+d["custom"]

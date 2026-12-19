@@ -54,7 +54,7 @@ try:
         page.wait_for_function("document.querySelector('video')?.readyState>=1")
         page.evaluate("window.initialVideo=document.querySelector('video');initialVideo.currentTime=1.1")
         page.get_by_role("button",name="Subtitle",exact=True).click(); print("Subtitle tab",flush=True)
-        page.locator(".template-card").filter(has_text="Bold Impact").click()
+        page.locator(".template-card").filter(has_text="Active Word Box").click()
         page.get_by_role("button",name="Apply Template",exact=True).click()
         page.get_by_text("Konfigurasi diterapkan. Approval subtitle tetap sama.").wait_for()
         assert page.locator("video").count()==1
