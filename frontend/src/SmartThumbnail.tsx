@@ -24,13 +24,14 @@ function form(file:File){const f=new FormData();f.append('file',file);return f}
 function textOf(design:Design){return design.layers.filter(l=>l.kind==='text'&&l.visible!==false).map(l=>l.text).filter(Boolean).join(' ')}
 function sourceOf(d:Design):Source{return {source:d.source,time:d.time,upload:d.upload}}
 
-export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts}:{id:string;disabled:boolean;onRefresh:()=>void;fonts:FontItem[];onFonts:(f:FontItem[])=>void}){
+export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPicture,onShowCover}:{id:string;disabled:boolean;onRefresh:()=>void;fonts:FontItem[];onFonts:(f:FontItem[])=>void;onCoverPicture:(picture:string)=>void;onShowCover:()=>void}){
  const base='/projects/'+id+'/smart'
  const [state,S]=useState<State|null>(null),[hook,H]=useState(''),[source,U]=useState<Source>(autoSource)
  const [candidates,C]=useState<Candidate[]>([]),[recommended,R]=useState(''),[draft,D]=useState<Design|null>(null)
  const [picture,I]=useState(''),[selected,Q]=useState(''),[fontChoice,FC]=useState(''),[saved,A]=useState<Design|null>(null)
  const [dirty,T]=useState(false),[working,B]=useState(false),[error,E]=useState(''),[message,M]=useState('')
  const started=useRef(false),alive=useRef(true)
+ useEffect(()=>{onCoverPicture(picture)},[picture,onCoverPicture])
 
  const choose=(item:Candidate)=>{if(!item.image)return;D(item.design);I(item.image);Q(item.design.name);T(false);M('')}
  const generate=async(value:string,from:Source,customFont:string,keepSaved=false,nextFrame=false)=>{
@@ -80,7 +81,10 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts}:{id:string;
   if(!res.ok){const data=await res.json().catch(()=>({detail:res.statusText}));throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail))}
   const blob=await res.blob();if(!alive.current)return
   const url=URL.createObjectURL(blob),link=document.createElement('a')
-  link.href=url;link.download='thumbnail-'+(draft.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'design')+'.jpg'
+  const header=res.headers.get('Content-Disposition')??''
+  const encoded=header.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+  const plain=header.match(/filename="([^"]+)"/i)?.[1]
+  link.href=url;link.download=encoded?decodeURIComponent(encoded):plain??'thumbnail.jpg'
   document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
   const reader=new FileReader();reader.onload=()=>{if(alive.current&&typeof reader.result==='string')I(reader.result)};reader.readAsDataURL(blob)
   M('File thumbnail siap diunduh (1080 × 1920 JPG).')
@@ -97,28 +101,29 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts}:{id:string;
    {state.hook&&state.hook!==hook&&<button className="text-btn" disabled={blocked} onClick={()=>changeText(state.hook)}>Gunakan hook asli</button>}
    {(dirty||!candidates.length)&&<button className="secondary" disabled={blocked||!hook.trim()} onClick={refresh}>Perbarui desain</button>}
   </div>
-  <h3>Pilih template</h3>
-  <div className="simple-template-grid">
-   {state.presets.map(p=>{
-    const item=candidates.find(c=>c.design.name===p.name)
-    return <button type="button" className={'simple-template-card'+(selected===p.name?' selected':'')} key={p.name}
-     aria-pressed={selected===p.name} disabled={blocked||dirty||!item?.image} onClick={()=>item&&choose(item)} title={item?.error}>
-      <div className="simple-template-image">{item?.image?<img src={item.image} alt={p.name}/>:<span>{item?.error?'Preview gagal':working?'Memproses…':'Belum tersedia'}</span>}</div>
-      <strong>{p.name}</strong>{recommended===p.name&&<small>Rekomendasi</small>}
-    </button>
-   })}
-  </div>
   <div className="simple-preview">
-    <div className="smart-stage">{picture?<img src={picture} alt="Preview thumbnail"/>:<div className="smart-empty">{working?'Memproses…':'Pilih template'}</div>}</div>
+
     <div className="simple-preview-info">
      <h3>{draft?.name||'Preview'}</h3>
      <small>1080 × 1920 · JPG</small>
      {draft&&<small>{draft.source==='upload'?'Gambar upload':`Frame ${draft.time.toFixed(2)}s`}</small>}
      {draft&&saved&&JSON.stringify(saved)===JSON.stringify(draft)&&selected===''&&<small>Desain tersimpan tetap tersedia. Pilih template baru untuk menggantinya.</small>}
      {dirty?<small>Hook berubah. Perbarui desain sebelum export.</small>:unapplied?<small>Draft belum diterapkan ke final render.</small>:draft?<small>Desain tersimpan.</small>:null}
+     <button className="secondary" disabled={!picture} onClick={onShowCover}>Preview Thumbnail</button>
      <button className="primary" disabled={!canExport||!unapplied} onClick={apply}>Apply Thumbnail</button>
      <button className="secondary" disabled={!canExport} onClick={download}>Download Thumbnail</button>
     </div>
+  </div>
+  <h3>Pilih template</h3>
+  <div className="simple-template-grid">
+   {state.presets.map(p=>{
+    const item=candidates.find(c=>c.design.name===p.name)
+    return <button type="button" className={'simple-template-card'+(selected===p.name?' selected':'')} key={p.name}
+     aria-pressed={selected===p.name} disabled={blocked||dirty||!item?.image} onClick={()=>{if(item){choose(item);onShowCover()}}} title={item?.error}>
+      <div className="simple-template-image">{item?.image?<img src={item.image} alt={p.name}/>:<span>{item?.error?'Preview gagal':working?'Memproses…':'Belum tersedia'}</span>}</div>
+      <strong>{p.name}</strong>{recommended===p.name&&<small>Rekomendasi</small>}
+    </button>
+   })}
   </div>
   <details className="simple-options">
    <summary>Opsi tambahan</summary>

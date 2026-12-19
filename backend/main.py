@@ -1,7 +1,7 @@
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from threading import RLock, Event, Thread
 from typing import Literal
@@ -17,6 +17,7 @@ from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
 from engine.smart_color import ColorTreatment, state as color_state
 from engine.smart_audio import state as audio_state
+from engine.output_naming import output_stem
 from engine.visual_templates import TemplateStore, CoverStyle, SubtitleStyle
 from engine.thumbnail import hook_for, extract_hook, generate, rank_frames, compose
 from PIL import Image
@@ -45,6 +46,13 @@ VIDEO_EXT={".mp4",".mov",".m4v",".mkv",".webm",".avi"}
 AUDIO_EXT={".mp3",".wav",".m4a",".aac",".ogg",".flac"}
 Framework=Literal["AIDA","PAS","BAB"]
 Style=Literal["Cinematic Editorial","Dynamic UGC","Minimalist"]
+EditingProfile=Literal["clean","dynamic","cinematic"]
+EDITING_PROFILES={
+    "clean":{"style":"Minimalist","motion":False,"auto_zoom":False,"color_treatment":"natural"},
+    "dynamic":{"style":"Dynamic UGC","motion":True,"auto_zoom":True,"color_treatment":"vibrant"},
+    "cinematic":{"style":"Cinematic Editorial","motion":True,"auto_zoom":True,"color_treatment":"natural"},
+}
+
 
 class RenderConfig(BaseModel):
     style: Style="Cinematic Editorial"
@@ -88,6 +96,10 @@ class OpeningHook(BaseModel):
 class RenderColor(BaseModel):
     revision: int=Field(ge=0)
     color_treatment: ColorTreatment
+
+class RenderProfile(BaseModel):
+    revision: int=Field(ge=0)
+    profile: EditingProfile
 
 class Approval(BaseModel):
     revision: int=Field(ge=0)
@@ -179,10 +191,9 @@ def resolve_music(name):
     return candidate
 
 def reserve_output(p):
-    safe=re.sub(r"[^\w -]","",p["settings"]["product"],flags=re.UNICODE).strip().replace(" ","_")[:65] or "Produk"
-    stamp=datetime.now()
+    stem=output_stem(p["settings"])
     for offset in range(10000):
-        name=(stamp+timedelta(seconds=offset)).strftime("%Y-%m-%d_%H-%M-%S")+f"_{safe}_{p['settings']['framework']}"
+        name=stem if not offset else f"{stem}_{offset+1:02d}"
         target=OUTPUT/name
         try:
             target.mkdir()
@@ -312,6 +323,8 @@ def render_job(pid):
                    "opening_hook":direction["opening_hook"],"prepared_duration":p["duration"],"timeline_duration":total,
                    "smart_color":color_state(s),"smart_audio":audio_state(s,total,music is not None)})
         cover_error=None
+        cover_name=out.name+"_thumbnail.jpg"
+        video_name=out.name+".mp4"
         try:
             if not s.get("smart_thumbnail") and not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
             with measured("cover_render",pid):
@@ -319,12 +332,12 @@ def render_job(pid):
                     from engine.smart_thumbnail import Design,render_project,jpeg
                     design=Design.model_validate(s["smart_thumbnail"])
                     image=render_project(folder(pid)/"smart_thumbnail",folder(pid)/"prepared.mp4",design,MODELS/"smart-thumbnail"/"u2net.onnx")
-                    (out/"cover.jpg").write_bytes(jpeg(image))
+                    (out/cover_name).write_bytes(jpeg(image))
                     cover_meta={"smart_thumbnail":design.model_dump()}
                 else:
                     cover_meta=generate(folder(pid)/"prepared.mp4",p["cues"],hook_for(p),
                     s.get("cover_visual") or TEMPLATES.default("cover") or CoverStyle().model_dump(),
-                    out/"cover.jpg",s.get("cover_index",0),s.get("cover_keywords",""),ranked_for(p,hook_for(p)))
+                    out/cover_name,s.get("cover_index",0),s.get("cover_keywords",""),ranked_for(p,hook_for(p)))
             write_json(out/"cover_metadata.json",cover_meta)
         except Exception as exc:
             LOG.exception("cover render failed project=%s",pid)
@@ -335,9 +348,10 @@ def render_job(pid):
         LOG.info("render output project=%s bytes=%s duration_s=%.3f",pid,final.stat().st_size,total)
         if not final.exists() or final.stat().st_size==0:
             raise RuntimeError("Hasil render tidak ditemukan.")
+        final=final.rename(out/video_name)
         with LOCK:
             p=get(pid)
-            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"created_at":now(),"revision":p["revision"],"has_cover":(out/"cover.jpg").is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"],"smart_color":color_state(s)})
+            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"video_filename":video_name,"cover_filename":cover_name,"created_at":now(),"revision":p["revision"],"has_cover":(out/cover_name).is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"],"smart_color":color_state(s)})
             p.update(status="rendered",stage="done",progress=100,message="Video final selesai"+("; cover gagal: "+cover_error if cover_error else ""),error=None)
             put(p)
     except Exception as exc:
@@ -355,12 +369,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.3.4 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.4.0 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.3.4",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.4.0",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -392,7 +406,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.3.4"}
+            "output_dir":str(OUTPUT),"version":"0.4.0"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -591,6 +605,20 @@ def render_config(pid:str,body:RenderConfig):
         if "noise_reduction" not in body.model_fields_set:changes.pop("noise_reduction",None)
         p["settings"].update(changes); return public(put(p))
 
+@app.put("/api/projects/{pid}/render-profile")
+def render_profile(pid:str,body:RenderProfile):
+    with LOCK:
+        p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
+        if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
+            raise HTTPException(409,"Video belum diproses.")
+        changes=EDITING_PROFILES[body.profile].copy()
+        if color_state(p["settings"])["locked"]:
+            changes.pop("color_treatment")
+        # Preprocessing, review approval, music, caption mode, and noise
+        # reduction are explicitly preserved.
+        p["settings"].update(changes)
+        return public(put(p))
+
 @app.put("/api/projects/{pid}/render-color")
 def render_color(pid:str,body:RenderColor):
     with LOCK:
@@ -647,22 +675,36 @@ def retry(pid:str):
         p.update(status="queued",stage="prepare",progress=0,message="Dalam antrean",error=None)
         put(p); EXEC.submit(process_job,pid); return public(p)
 
-def output_path(pid,oid):
+def output_record(pid,oid):
     p=get(pid)
     record=next((o for o in p["outputs"] if o["id"]==oid),None)
     if not record: raise HTTPException(404,"Output tidak ditemukan.")
-    path=OUTPUT/record["folder"]
-    if not (path/"final.mp4").is_file():
+    return record
+
+def output_file(record,kind):
+    root=deletion_path(OUTPUT,record["folder"])
+    legacy="final.mp4" if kind=="video" else "cover.jpg"
+    name=record.get(kind+"_filename") or legacy
+    # Only a stored basename with the correct suffix, not a path or symlink.
+    suffix=".mp4" if kind=="video" else ".jpg"
+    if not isinstance(name,str) or not name.endswith(suffix) or name in {".",".."} or any(c in name for c in ("/","\\",":")) or any(ord(c)<32 for c in name):
+        raise HTTPException(409,"Nama file output tidak aman.")
+    path=root/name
+    if path.is_symlink() or path.resolve()!=path or not path.is_file():
         raise HTTPException(404,"File output tidak ditemukan.")
     return path
 
+def output_path(pid,oid):
+    return output_file(output_record(pid,oid),"video").parent
+
 @app.get("/api/projects/{pid}/outputs/{oid}/video")
 def output_video(pid:str,oid:str):
-    return FileResponse(output_path(pid,oid)/"final.mp4",media_type="video/mp4")
+    return FileResponse(output_file(output_record(pid,oid),"video"),media_type="video/mp4")
 
 @app.get("/api/projects/{pid}/outputs/{oid}/download")
 def output_download(pid:str,oid:str):
-    return FileResponse(output_path(pid,oid)/"final.mp4",filename="final.mp4",media_type="video/mp4")
+    path=output_file(output_record(pid,oid),"video")
+    return FileResponse(path,filename=path.name,media_type="video/mp4")
 
 @app.post("/api/projects/{pid}/outputs/{oid}/open")
 def output_open(pid:str,oid:str):
@@ -828,9 +870,9 @@ register_smart(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LO
 
 @app.get("/api/projects/{pid}/outputs/{oid}/cover")
 def output_cover(pid:str,oid:str):
-    path=output_path(pid,oid)/"cover.jpg"
+    path=output_file(output_record(pid,oid),"cover")
     if not path.is_file(): raise HTTPException(404,"Cover tidak tersedia pada output ini.")
-    return FileResponse(path,media_type="image/jpeg",filename="cover.jpg")
+    return FileResponse(path,media_type="image/jpeg",filename=path.name)
 
 if DIST.exists():
     app.mount("/assets",StaticFiles(directory=DIST/"assets"),name="assets")

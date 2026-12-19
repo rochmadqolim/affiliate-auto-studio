@@ -124,3 +124,112 @@
 .legacy-color strong{font-size:12px}
 .color-preview-label{display:flex;align-items:center;gap:5px;color:var(--accent);font-size:11px;margin-top:10px}
 @media(max-width:1050px) and (min-width:961px){.color-choice-grid{grid-template-columns:1fr}.color-choice{grid-template-columns:1fr 1fr;align-items:center}}
+
+/* v0.4.0: desktop workspace. The viewport does not scroll; content panes do. */
+[hidden]{display:none!important}
+.workspace-shell{grid-template-columns:218px minmax(0,1fr)}
+.workspace-shell.sidebar-collapsed{grid-template-columns:64px minmax(0,1fr)}
+.workspace-shell .sidebar{padding:13px 12px 17px;position:relative}
+.sidebar-toggle{align-self:flex-end;margin-bottom:8px}
+.workspace-shell .brand{margin:0 3px 24px}
+.workspace-shell .sidebar-heading{margin-top:22px}
+.workspace-shell .side-footer{padding-top:12px}
+.sidebar-collapsed .sidebar{padding-inline:7px}
+.sidebar-collapsed .brand{margin:0 0 22px;justify-content:center}
+.sidebar-collapsed .brand>div:nth-child(2),.sidebar-collapsed .new-button span,.sidebar-collapsed .sidebar-heading label,.sidebar-collapsed .sidebar-heading span,.sidebar-collapsed .project-item>div:nth-child(2),.sidebar-collapsed .project-item>.success-icon,.sidebar-collapsed .side-footer,.sidebar-collapsed .project-list>p{display:none}
+.sidebar-collapsed .new-button{padding:10px 0}
+.sidebar-collapsed .sidebar-heading,.sidebar-collapsed .project-item{justify-content:center;padding:7px 0}
+.workspace-shell .main{padding:16px 22px;max-width:none;margin:0;min-height:0;min-width:0}
+.workspace-shell .topbar{align-items:center;margin:0;min-width:0;flex:none}
+.workspace-shell .topbar>div:first-child{min-width:0}
+.workspace-shell .eyebrow{margin-bottom:3px;font-size:9px}
+.workspace-shell h1{font-size:23px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.workspace-shell .topbar p{margin-top:3px;font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.workspace-shell .steps{margin:0;padding:7px 12px;flex:none}
+.workspace-shell .step-icon{width:23px;height:23px}
+.workspace-shell .step-icon svg{width:14px;height:14px}
+.workspace-shell .progress-card{margin:0;padding:9px 13px;flex:none}
+.workspace-shell .progress-head h2{font-size:13px}
+.workspace-shell .progress-head p{display:none}
+.workspace-shell .progress-head strong{font-size:15px}
+.workspace-shell .progress-track{margin-top:6px;height:5px}
+.workspace-shell .notice{padding:8px 11px;flex:none}
+.workspace-shell .global-notice{margin:0;max-height:76px;overflow:auto}
+.workspace-shell .editor-grid{margin:0;gap:12px;grid-template-columns:minmax(290px,.85fr) minmax(0,1.15fr);min-height:0;align-items:stretch}
+.workspace-shell .preview-column,.workspace-shell .editor-column{min-height:0;gap:0}
+.workspace-shell .preview-panel{display:flex;flex-direction:column;min-height:0;height:100%;padding:12px;gap:6px;overflow:hidden}
+.workspace-shell .preview-panel .section-heading{margin:0;flex:none}
+.workspace-shell .preview-panel h2{font-size:15px}
+.workspace-shell .preview-panel .section-heading p{margin-top:2px;font-size:11px}
+.canvas-area{flex:1;min-height:0;min-width:0;display:grid;place-items:center;container-type:size}
+.workspace-shell .video-frame{height:100%;width:auto;max-height:none;max-width:100%;aspect-ratio:9/16;margin:0}
+@supports(height:1cqh){.workspace-shell .video-frame{height:min(100cqh,calc(100cqw * 16 / 9));width:auto}}
+.canvas-switch{display:flex;border:1px solid var(--line);border-radius:7px;padding:3px;gap:3px}
+.canvas-switch button{padding:4px 8px;border-radius:4px;color:var(--sub);display:grid;place-items:center}
+.canvas-switch button.active{background:#343e2e;color:var(--accent)}
+.canvas-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#090b0c;z-index:10}
+.cover-mode video,.cover-mode .preview-caption{visibility:hidden}
+.workspace-shell .preview-meta{margin:0;flex:none}
+.workspace-shell .color-preview-label{margin:0;flex:none}
+.workspace-shell .cut-summary{margin:0;padding-top:6px;flex:none}
+.workspace-shell .cut-summary small{font-size:10px}
+.workspace-shell .editor-column{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column}
+.workspace-tabs{display:flex;align-items:stretch;gap:3px;background:#191c1e;border-bottom:1px solid var(--line);padding:6px 8px;flex:none}
+.workspace-tabs button{display:flex;justify-content:center;align-items:center;gap:6px;padding:9px 6px;flex:1;font-size:12px;font-weight:550;color:#adb6be;border-radius:6px;min-width:0}
+.workspace-tabs button.active{background:#343e2e;color:var(--accent)}
+.workspace-tabs button:hover:not(.active){background:#292e2b}
+.workspace-tabs button span{background:#404b38;padding:1px 5px;border-radius:5px;font-size:10px}
+.workspace-pane{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-color:#4b5358 #1c1f22;padding:14px;display:flex;flex-direction:column;gap:14px}
+.workspace-pane>.panel{border:none;padding:0;background:transparent;border-radius:0}
+.workspace-pane>.panel+.panel{border-top:1px solid var(--line);padding-top:14px}
+.workspace-pane .section-heading{margin-bottom:12px}
+.workspace-pane .cue-list{max-height:none;overflow:visible}
+.workspace-pane .subtitle-panel{min-width:0}
+.workspace-pane .simple-template-grid{display:grid;grid-template-columns:repeat(5,minmax(102px,1fr));overflow-x:auto;padding:2px 2px 8px;gap:7px;scrollbar-color:#4b5358 #1c1f22}
+.workspace-pane .simple-template-card{min-width:0}
+.workspace-pane .simple-template-image{max-height:200px}
+.workspace-pane .simple-template-image img{object-fit:contain}
+.workspace-pane .simple-preview{display:block;padding:10px;margin-top:4px}
+.workspace-pane .simple-preview-info{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px}
+.workspace-pane .simple-preview-info h3{font-size:13px;flex:1 1 100%}
+.workspace-pane .simple-preview-info small{flex:1 1 100%}
+.workspace-pane .simple-preview-info .primary,.workspace-pane .simple-preview-info .secondary{flex:1;min-width:112px;font-size:11px;padding:8px}
+.workspace-pane .output-label{overflow:hidden;min-width:0}
+.workspace-pane .output-label strong,.workspace-pane .output-label small{white-space:normal;overflow-wrap:anywhere}
+.workspace-footer{flex:none;display:flex;align-items:center;gap:8px;padding:9px 12px;background:#1c1f22;border:1px solid var(--line);border-radius:10px;min-width:0}
+.footer-status{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.footer-status strong{font-size:12px;color:var(--accent)}
+.footer-status small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace-footer .primary,.workspace-footer .secondary{padding:8px 11px}
+.profile-picker{display:grid;gap:8px;margin:0 0 12px}
+.profile-label{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.profile-choice{min-width:0;text-align:left;display:grid;gap:6px;border:1px solid #3d4448;background:#191c1e;padding:10px;border-radius:8px}
+.profile-choice strong{font-size:13px;overflow-wrap:anywhere}
+.profile-choice small{font-size:11px;line-height:1.45}
+.profile-choice.selected{border-color:var(--accent);background:#293327;color:var(--accent)}
+.profile-actions{display:flex;justify-content:flex-end;gap:8px;margin:12px 0}
+.editing-advanced{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.editing-advanced summary,.advanced-fields summary{font-size:13px;cursor:pointer;color:#c8d7ae}
+.new-project-scroll{overflow:auto;min-height:0;flex:1;padding:0 4px 4px 0}
+@media(min-width:961px) and (min-height:560px){
+  .workspace-shell{height:100dvh;min-height:0;overflow:hidden}
+  .workspace-shell .sidebar{height:100dvh;min-height:0;overflow:hidden}
+  .workspace-shell .main{height:100dvh;display:flex;flex-direction:column;gap:9px;overflow:hidden}
+  .workspace-shell .editor-grid{flex:1}
+}
+@media(min-width:961px) and (max-width:1200px){.workspace-shell{grid-template-columns:185px minmax(0,1fr)}.workspace-shell .main{padding:12px}.workspace-shell .editor-grid{grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr)}}
+@media(max-width:960px),(max-height:559px){
+  .workspace-shell .main{display:flex;flex-direction:column;gap:12px;overflow:visible}
+  .workspace-shell .editor-grid{display:flex;flex-direction:column}
+  .workspace-shell .preview-panel{height:auto}
+  .workspace-shell .canvas-area{height:420px;flex:none;max-height:60vh}
+  .workspace-pane{max-height:75vh;min-height:240px}
+  .workspace-footer{position:sticky;bottom:0;z-index:20;flex-wrap:wrap}
+}
+@media(max-width:650px){.workspace-shell,.workspace-shell.sidebar-collapsed{display:block}.workspace-shell .sidebar{height:auto;position:relative}.workspace-shell .sidebar-toggle{display:none}.workspace-shell .main{padding:10px}.workspace-shell .project-list{max-height:130px}.workspace-shell .step{font-size:10px}.workspace-shell .step-icon{display:none}.workspace-shell .workspace-tabs button{font-size:11px;gap:3px}.workspace-shell .workspace-tabs svg{width:14px}.workspace-footer .footer-status{flex:1 1 100%}.workspace-footer .secondary,.workspace-footer .primary{flex:1}.workspace-shell .topbar{flex-wrap:wrap}}
+.workspace-shell .main>.notice:not(.global-notice){max-height:100px;overflow:auto}
+.workspace-pane .simple-preview-info small{flex:0 1 auto}
+.workspace-pane .simple-preview-info small:nth-of-type(3),.workspace-pane .simple-preview-info small:nth-of-type(4){flex:1 1 100%}
+.workspace-pane .simple-preview-info h3{flex:0 1 auto}
+.workspace-pane .simple-preview-info .secondary:first-of-type{flex:1 1 115px}

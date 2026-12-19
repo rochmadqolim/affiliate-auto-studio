@@ -86,7 +86,7 @@ class Pipeline(unittest.TestCase):
                 self.assertEqual(p["status"],"rendered",p["message"])
                 self.assertEqual(len(p["outputs"]),i+1)
                 out=OUTPUT/p["outputs"][-1]["folder"]
-                media=probe(out/"final.mp4")
+                media=probe(out/p["outputs"][-1]["video_filename"])
                 v=next(s for s in media["streams"] if s["codec_type"]=="video")
                 a=next(s for s in media["streams"] if s["codec_type"]=="audio")
                 self.assertEqual((v["width"],v["height"],v["codec_name"],v["r_frame_rate"],a["codec_name"]),(1080,1920,"h264","30/1","aac"))
@@ -98,7 +98,7 @@ class Pipeline(unittest.TestCase):
                     import shutil
                     evidence=Path(os.environ["AAS_TEST_ARTIFACT_DIR"])
                     evidence.mkdir(parents=True,exist_ok=True)
-                    shutil.copy2(out/"final.mp4",evidence/f"render-{i+1}.mp4")
+                    shutil.copy2(out/p["outputs"][-1]["video_filename"],evidence/f"render-{i+1}.mp4")
             self.assertNotEqual(p["outputs"][0]["folder"],p["outputs"][1]["folder"])
             self.assertEqual(c.get("/api/projects").json()[0]["id"],pid)
             self.assertEqual(c.get("/api/projects/"+pid+"/subtitles/original").status_code,200)

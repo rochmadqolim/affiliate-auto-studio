@@ -36,7 +36,7 @@ class SmartTests(unittest.TestCase):
         with patch("backend.main.render",side_effect=fake_render):
             render_job(self.pid)
         p=get(self.pid);self.assertEqual(p["status"],"rendered",p.get("error"))
-        self.assertEqual((OUTPUT/p["outputs"][-1]["folder"]/"cover.jpg").read_bytes(),expected)
+        self.assertEqual((OUTPUT/p["outputs"][-1]["folder"]/p["outputs"][-1]["cover_filename"]).read_bytes(),expected)
     def test_gallery_recommend_and_templates(self):
         r=self.client.post(self.url+"/gallery",json=self.design);self.assertEqual(r.status_code,200,r.text)
         rows=r.json();self.assertEqual(len(rows),5);self.assertEqual(len(set(x["image"] for x in rows if x["image"])),5)

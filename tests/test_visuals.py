@@ -125,13 +125,13 @@ class VisualTests(unittest.TestCase):
                 output=result["outputs"][-1]
                 self.assertTrue(output["has_cover"],output)
                 out=OUTPUT/output["folder"]
-                self.assertTrue((out/"final.mp4").exists())
-                self.assertEqual((out/"cover.jpg").read_bytes(),(f/"cover_preview.jpg").read_bytes())
+                self.assertTrue((out/output["video_filename"]).exists())
+                self.assertEqual((out/output["cover_filename"]).read_bytes(),(f/"cover_preview.jpg").read_bytes())
                 self.assertEqual(client.get(f"/api/projects/{pid}/outputs/{output['id']}/cover").status_code,200)
                 if previous:
                     self.assertNotEqual(out,previous[0])
-                    self.assertEqual(hashlib.sha256((previous[0]/"final.mp4").read_bytes()).digest(),previous[1])
-                previous=(out,hashlib.sha256((out/"final.mp4").read_bytes()).digest())
+                    self.assertEqual(hashlib.sha256(previous[2].read_bytes()).digest(),previous[1])
+                previous=(out,hashlib.sha256((out/output["video_filename"]).read_bytes()).digest(),out/output["video_filename"])
         self.assertEqual((f/"reviewed.srt").read_bytes(),before)
         self.assertEqual(get(pid)["cues"],CUES)
     def test_guide_regression(self):

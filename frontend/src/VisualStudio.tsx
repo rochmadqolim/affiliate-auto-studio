@@ -20,7 +20,7 @@ function sameStyle(a:Config|null,b:Config|null,ignoreFont=false){
 }
 function uploadForm(file:File){const data=new FormData();data.append('file',file);return data}
 
-export function VisualStudio({id,revision,disabled,onRefresh,onApplied}:{id:string;revision:number;disabled:boolean;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void}){
+export function VisualStudio({id,revision,disabled,active,onCoverPicture,onShowCover,onShowVideo,onRefresh,onApplied}:{id:string;revision:number;disabled:boolean;active:boolean;onCoverPicture:(picture:string)=>void;onShowCover:()=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void}){
  const base='/projects/'+id+'/visuals'
  const [kind,setKind]=useState<Kind>('cover')
  const [customFonts,setCustomFonts]=useState<FontItem[]>([])
@@ -64,10 +64,10 @@ export function VisualStudio({id,revision,disabled,onRefresh,onApplied}:{id:stri
   setCustomFonts(items);setMessage('Font berhasil ditambahkan.')
  })
  return <section className="panel visual-studio">
-  <div className="section-heading slim"><div><h2>Style</h2><p>Thumbnail & subtitle</p></div></div>
-  <div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={working} onClick={()=>{setKind(k);setError('');setMessage('')}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>
+  <div className="section-heading slim"><div><h2>Design</h2><p>Thumbnail & subtitle</p></div></div>
+  <div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={working} onClick={()=>{setKind(k);if(k==='subtitle')onShowVideo();setError('');setMessage('')}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>
   {disabled&&<small>Simpan review / editing settings dan tunggu proses selesai terlebih dahulu.</small>}
-  <div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={blocked||kind!=='cover'} onRefresh={onRefresh} fonts={customFonts} onFonts={setCustomFonts}/></div>
+  <div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={blocked||kind!=='cover'||!active} onCoverPicture={onCoverPicture} onShowCover={onShowCover} onRefresh={onRefresh} fonts={customFonts} onFonts={setCustomFonts}/></div>
   {kind==='subtitle'&&(catalog?<div className="simple-subtitle">
    <h3>Pilih template subtitle</h3>
    <div className="simple-subtitle-grid">

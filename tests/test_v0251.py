@@ -1,5 +1,7 @@
 """Download a full resolution current design without altering applied settings."""
-import base64,copy,io,unittest
+import base64,copy,io,unittest,re
+from urllib.parse import unquote
+from engine.output_naming import output_stem
 from PIL import Image
 from tests import test_v025
 from backend.main import get
@@ -19,6 +21,9 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(download.status_code,200,download.text[:500])
         self.assertEqual(download.headers["content-type"],"image/jpeg")
         self.assertIn("attachment",download.headers["content-disposition"])
+        name=unquote(download.headers["content-disposition"].split("UTF-8''",1)[1])
+        stem=output_stem(before)
+        self.assertRegex(name,r"^"+re.escape(stem.rsplit("_",2)[0])+r"_\d{8}_\d{6}_thumbnail\.jpg$")
         self.assertEqual(download.content,base64.b64decode(preview.json()["image"].split(",")[1]))
         self.assertEqual(Image.open(io.BytesIO(download.content)).size,(1080,1920))
         self.assertEqual(get(self.fixture.pid)["settings"],before)

@@ -72,3 +72,96 @@
 2026-12-20 00:50:48 [INFO] api method=GET path=/api/projects/8596a3a20fb3468b9f1b699efe9f484a/preview status=206 elapsed_ms=26.8
 2026-12-20 00:50:48 [INFO] api method=GET path=/api/projects/8596a3a20fb3468b9f1b699efe9f484a/preview status=206 elapsed_ms=25.6
 2026-12-20 00:50:48 [INFO] api method=GET path=/api/projects/8596a3a20fb3468b9f1b699efe9f484a/preview status=206 elapsed_ms=29.4
+2026-12-20 01:10:23 [INFO] system event=start version=0.3.4 logical_cpus=12
+2026-12-20 01:11:14 [INFO] api method=POST path=/api/projects status=201 elapsed_ms=299.9
+2026-12-20 01:11:14 [INFO] stage=preprocess project=b78a637b7f764228b427bd8f97f0cfd6 job=c495843bf56a4a40aafde5a176b89ff7 event=start
+2026-12-20 01:11:43 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=13.1
+2026-12-20 01:11:43 [INFO] api method=GET path=/api/templates/subtitle status=200 elapsed_ms=9.5
+2026-12-20 01:11:43 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/visuals status=200 elapsed_ms=44.3
+2026-12-20 01:11:43 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart status=200 elapsed_ms=61.0
+2026-12-20 01:11:43 [INFO] stage=subtitle_overlay project=b78a637b7f764228b427bd8f97f0cfd6 job=eaeb91fdd776427cb8f47bac9c02b62a event=start
+2026-12-20 01:11:43 [INFO] stage=subtitle_overlay project=b78a637b7f764228b427bd8f97f0cfd6 job=eaeb91fdd776427cb8f47bac9c02b62a elapsed_ms=5.9 backend_cpu_ms=0.0 backend_rss_mib=92.9
+2026-12-20 01:11:43 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/visuals/subtitle-overlay status=200 elapsed_ms=57.6
+2026-12-20 01:11:43 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=4.9
+2026-12-20 01:11:43 [INFO] stage=preprocess project=b78a637b7f764228b427bd8f97f0cfd6 job=c495843bf56a4a40aafde5a176b89ff7 elapsed_ms=29187.8 backend_cpu_ms=1984.4 backend_rss_mib=92.8
+2026-12-20 01:11:44 [INFO] prepared project=b78a637b7f764228b427bd8f97f0cfd6 duration_s=25.100 bytes=10631248
+2026-12-20 01:11:44 [INFO] stage=transcription project=b78a637b7f764228b427bd8f97f0cfd6 job=a137d36b46814f72a7c8d783f264172a event=start
+2026-12-20 01:11:48 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=25.7
+2026-12-20 01:11:54 [INFO] stage=transcription project=b78a637b7f764228b427bd8f97f0cfd6 job=a137d36b46814f72a7c8d783f264172a elapsed_ms=10348.7 backend_cpu_ms=43109.4 backend_rss_mib=141.5
+2026-12-20 01:11:54 [INFO] transcription project=b78a637b7f764228b427bd8f97f0cfd6 model=base cues=15
+2026-12-20 01:11:55 [INFO] api method=GET path=/api/templates/subtitle status=200 elapsed_ms=10.9
+2026-12-20 01:11:55 [INFO] stage=subtitle_overlay project=b78a637b7f764228b427bd8f97f0cfd6 job=800825bd1c23470ca30d32ad76afd5e5 event=start
+2026-12-20 01:11:55 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/visuals status=200 elapsed_ms=150.1
+2026-12-20 01:11:55 [INFO] stage=subtitle_overlay project=b78a637b7f764228b427bd8f97f0cfd6 job=800825bd1c23470ca30d32ad76afd5e5 elapsed_ms=156.4 backend_cpu_ms=156.2 backend_rss_mib=142.8
+2026-12-20 01:11:55 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/visuals/subtitle-overlay status=200 elapsed_ms=180.7
+2026-12-20 01:11:55 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=7.9
+2026-12-20 01:12:15 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/retranscribe status=202 elapsed_ms=58.4
+2026-12-20 01:12:16 [INFO] stage=transcription project=b78a637b7f764228b427bd8f97f0cfd6 job=609d1ad600674b4bab5ba5e4a0002901 event=start
+2026-12-20 01:12:52 [INFO] stage=transcription project=b78a637b7f764228b427bd8f97f0cfd6 job=609d1ad600674b4bab5ba5e4a0002901 elapsed_ms=35483.7 backend_cpu_ms=128859.4 backend_rss_mib=166.8
+2026-12-20 01:12:52 [INFO] transcription project=b78a637b7f764228b427bd8f97f0cfd6 model=small-id cues=13
+2026-12-20 01:12:53 [INFO] api method=GET path=/api/templates/subtitle status=200 elapsed_ms=6.8
+2026-12-20 01:12:53 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/visuals status=200 elapsed_ms=18.1
+2026-12-20 01:12:53 [INFO] stage=subtitle_overlay project=b78a637b7f764228b427bd8f97f0cfd6 job=57b50b2728c84a44b151764ecb4357d8 event=start
+2026-12-20 01:12:53 [INFO] stage=subtitle_overlay project=b78a637b7f764228b427bd8f97f0cfd6 job=57b50b2728c84a44b151764ecb4357d8 elapsed_ms=73.7 backend_cpu_ms=46.9 backend_rss_mib=167.9
+2026-12-20 01:12:53 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/visuals/subtitle-overlay status=200 elapsed_ms=110.6
+2026-12-20 01:12:53 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=5.7
+2026-12-20 01:13:06 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=20.3
+2026-12-20 01:13:06 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=38.9
+2026-12-20 01:13:18 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/render-color status=200 elapsed_ms=42.1
+2026-12-20 01:13:32 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/render-color status=200 elapsed_ms=41.1
+2026-12-20 01:14:16 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=016a54854b75474584cb22b15dd0883c event=start
+2026-12-20 01:14:39 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=016a54854b75474584cb22b15dd0883c elapsed_ms=23301.5 backend_cpu_ms=4406.2 backend_rss_mib=173.7
+2026-12-20 01:14:39 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=23312.9
+2026-12-20 01:14:46 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=9dcad935c9bc4e189de391580a67b50d event=start
+2026-12-20 01:14:47 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=9dcad935c9bc4e189de391580a67b50d elapsed_ms=767.8 backend_cpu_ms=718.8 backend_rss_mib=183.4
+2026-12-20 01:14:47 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=776.2
+2026-12-20 01:14:51 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=2871613b39614083ade7be407364bcf2 event=start
+2026-12-20 01:14:53 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=2871613b39614083ade7be407364bcf2 elapsed_ms=2263.4 backend_cpu_ms=1375.0 backend_rss_mib=187.6
+2026-12-20 01:14:53 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=2270.4
+2026-12-20 01:14:56 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=4d0a4cc350d1428b8371e16bd8c46340 event=start
+2026-12-20 01:14:58 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=4d0a4cc350d1428b8371e16bd8c46340 elapsed_ms=2076.0 backend_cpu_ms=1312.5 backend_rss_mib=188.0
+2026-12-20 01:14:58 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=2081.1
+2026-12-20 01:14:59 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=798549c88e8f448696fd4adc88d76755 event=start
+2026-12-20 01:15:01 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=798549c88e8f448696fd4adc88d76755 elapsed_ms=1829.9 backend_cpu_ms=906.2 backend_rss_mib=188.1
+2026-12-20 01:15:01 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=1835.9
+2026-12-20 01:15:03 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=794cb5defd574a36ac22cd752297b03c event=start
+2026-12-20 01:15:03 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=794cb5defd574a36ac22cd752297b03c elapsed_ms=575.9 backend_cpu_ms=562.5 backend_rss_mib=188.5
+2026-12-20 01:15:03 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=583.1
+2026-12-20 01:15:05 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=fa2879b6ee974b42aad322ff53e857e7 event=start
+2026-12-20 01:15:05 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=fa2879b6ee974b42aad322ff53e857e7 elapsed_ms=758.3 backend_cpu_ms=687.5 backend_rss_mib=188.8
+2026-12-20 01:15:05 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=763.0
+2026-12-20 01:15:07 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=1ca6a584fab14357b4d56b4f3e471ee3 event=start
+2026-12-20 01:15:07 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=1ca6a584fab14357b4d56b4f3e471ee3 elapsed_ms=711.4 backend_cpu_ms=718.8 backend_rss_mib=185.7
+2026-12-20 01:15:07 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=718.3
+2026-12-20 01:15:09 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=ba29ab0d945b49fca3d0d8b5eddd4885 event=start
+2026-12-20 01:15:09 [INFO] stage=smart_options project=b78a637b7f764228b427bd8f97f0cfd6 job=ba29ab0d945b49fca3d0d8b5eddd4885 elapsed_ms=665.9 backend_cpu_ms=578.1 backend_rss_mib=186.8
+2026-12-20 01:15:09 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/options status=200 elapsed_ms=671.4
+2026-12-20 01:15:53 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=55.0
+2026-12-20 01:16:10 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=51.9
+2026-12-20 01:16:19 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=23.7
+2026-12-20 01:16:33 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=46.6
+2026-12-20 01:16:36 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=47.0
+2026-12-20 01:16:40 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=30.2
+2026-12-20 01:16:44 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=48.4
+2026-12-20 01:16:51 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=39.1
+2026-12-20 01:16:59 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=37.2
+2026-12-20 01:17:04 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=26.6
+2026-12-20 01:17:14 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=65.3
+2026-12-20 01:17:21 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=36.4
+2026-12-20 01:17:26 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=43.4
+2026-12-20 01:17:33 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=48.6
+2026-12-20 01:17:37 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=39.8
+2026-12-20 01:17:37 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=21.9
+2026-12-20 01:18:03 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/preview status=206 elapsed_ms=17.0
+2026-12-20 01:18:49 [INFO] api method=PUT path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/opening-hook status=200 elapsed_ms=31.4
+2026-12-20 01:19:01 [INFO] stage=smart_download project=b78a637b7f764228b427bd8f97f0cfd6 job=de0330a7926b4aa28cfadb63b9f8706d event=start
+2026-12-20 01:19:01 [INFO] stage=smart_download project=b78a637b7f764228b427bd8f97f0cfd6 job=de0330a7926b4aa28cfadb63b9f8706d elapsed_ms=284.8 backend_cpu_ms=265.6 backend_rss_mib=181.4
+2026-12-20 01:19:01 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/smart/download status=200 elapsed_ms=287.7
+2026-12-20 01:19:06 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/approve status=200 elapsed_ms=40.3
+2026-12-20 01:19:08 [INFO] api method=POST path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/render status=202 elapsed_ms=20.9
+2026-12-20 01:19:08 [INFO] stage=cover_render project=b78a637b7f764228b427bd8f97f0cfd6 job=e885963b7c46440f86e48d960c4008d6 event=start
+2026-12-20 01:19:32 [INFO] stage=cover_render project=b78a637b7f764228b427bd8f97f0cfd6 job=e885963b7c46440f86e48d960c4008d6 elapsed_ms=23937.9 backend_cpu_ms=3234.4 backend_rss_mib=184.1
+2026-12-20 01:19:32 [INFO] stage=final_render project=b78a637b7f764228b427bd8f97f0cfd6 job=f6842760880d4cb794718a504755a4a4 event=start
+2026-12-20 01:20:24 [INFO] stage=final_render project=b78a637b7f764228b427bd8f97f0cfd6 job=f6842760880d4cb794718a504755a4a4 elapsed_ms=52594.1 backend_cpu_ms=3218.8 backend_rss_mib=184.8
+2026-12-20 01:20:24 [INFO] render output project=b78a637b7f764228b427bd8f97f0cfd6 bytes=12041959 duration_s=27.333
+2026-12-20 01:20:33 [INFO] api method=GET path=/api/projects/b78a637b7f764228b427bd8f97f0cfd6/outputs/9954d54dddd34db08dd82ff8b5a8d654/download status=200 elapsed_ms=19.9

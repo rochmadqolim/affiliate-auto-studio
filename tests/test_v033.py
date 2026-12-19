@@ -199,7 +199,7 @@ class HookIntegration(unittest.TestCase):
         self.assertEqual(p["approved_revision"],3)
         self.assertEqual(hashlib.sha256((self.f/"prepared.mp4").read_bytes()).hexdigest(),source_hash)
         self.assertEqual((self.f/"reviewed.srt").read_bytes(),reviewed)
-        out=OUTPUT/p["outputs"][-1]["folder"];final=out/"final.mp4"
+        out=OUTPUT/p["outputs"][-1]["folder"];final=out/p["outputs"][-1]["video_filename"]
         self.assertAlmostEqual(duration(final),duration(self.source)+1.5,delta=.10)
         streams=probe(final)["streams"]
         video=next(s for s in streams if s["codec_type"]=="video")

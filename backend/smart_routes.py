@@ -9,6 +9,7 @@ from PIL import Image,ImageFont,ImageOps
 from engine import smart_thumbnail as st
 from engine.visual_fonts import fonts_dir,custom_fonts,font,font_path,FILES
 from backend.daily_logging import LOG,measured
+from engine.output_naming import output_stem, attachment
 
 class ThumbnailOptions(BaseModel):
     """A simple view model; full Design remains for stored legacy documents."""
@@ -111,9 +112,9 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
         def action():
             p,root,video=project(pid);validate(p,d)
             image=st.render_project(root,video,d,model)
-            slug=re.sub(r"[^a-zA-Z0-9_-]+","-",d.name).strip("-")[:60] or "thumbnail"
+            name=output_stem(p["settings"])+"_thumbnail.jpg"
             return Response(st.jpeg(image),media_type="image/jpeg",headers={
-                "Content-Disposition":f'attachment; filename="thumbnail-{slug}.jpg"',
+                "Content-Disposition":attachment(name),
                 "Cache-Control":"no-store"})
         with VISUAL_LOCK,measured("smart_download",pid):return call(action)
     @app.post("/api/projects/{pid}/smart/options")

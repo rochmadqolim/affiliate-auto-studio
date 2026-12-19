@@ -192,14 +192,14 @@ class ColorAPI(unittest.TestCase):
             render_job(self.pid)
         p=get(self.pid);self.assertEqual(p["status"],"rendered",p.get("error"))
         o=p["outputs"][-1];out=OUTPUT/o["folder"]
-        self.assertAlmostEqual(duration(out/"final.mp4"),7.5,delta=.08)
+        self.assertAlmostEqual(duration(out/o["video_filename"]),7.5,delta=.08)
         self.assertEqual(o["opening_hook"]["action"],"cold_copy")
         self.assertEqual(o["smart_color"]["effective"],"warm")
         metadata=json.loads((out/"creative_direction.json").read_text())
         self.assertTrue(metadata["smart_audio"]["ducking"])
         self.assertTrue(metadata["smart_audio"]["noise_reduction"])
         self.assertEqual(metadata["smart_color"]["effective"],"warm")
-        tracks=probe(out/"final.mp4")["streams"]
+        tracks=probe(out/o["video_filename"])["streams"]
         v=next(x for x in tracks if x["codec_type"]=="video")
         a=next(x for x in tracks if x["codec_type"]=="audio")
         self.assertLess(abs(float(v["duration"])-float(a["duration"])),.07)
