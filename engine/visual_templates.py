@@ -3,14 +3,20 @@ from pathlib import Path
 from threading import RLock
 from typing import Literal
 import json, os, uuid
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+from .visual_fonts import custom_fonts
 
 Color = str
 FONTS = ("Arial", "Georgia", "Times New Roman", "Segoe UI", "Verdana", "Impact", "Trebuchet MS")
-Font = Literal["Arial","Georgia","Times New Roman","Segoe UI","Verdana","Impact","Trebuchet MS"]
+Font = str
 class Visual(BaseModel):
     model_config = ConfigDict(extra="forbid")
     font: Font = "Arial"
+    @field_validator("font")
+    @classmethod
+    def registered_font(cls,v):
+        if v not in FONTS and v not in {x["family"] for x in custom_fonts()}:raise ValueError("Font tidak terdaftar")
+        return v
     size: int = Field(72, ge=22, le=150)
     weight: Literal["normal","bold"] = "bold"
     italic: bool = False

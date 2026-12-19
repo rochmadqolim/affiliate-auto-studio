@@ -243,6 +243,13 @@ def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
     (out/"reviewed.srt").write_text(srt_text(direction["captions"]),encoding="utf-8")
     (out/"motion.ass").write_text(build_ass(direction,settings),encoding="utf-8")
     vf=video_filters(direction,settings)
+    from .visual_fonts import custom_fonts, fonts_dir
+    import shutil
+    custom=next((item for item in custom_fonts() if item["family"]==(settings.get("subtitle_visual") or {}).get("font")),None)
+    if custom:
+        (out/"fonts").mkdir(exist_ok=True)
+        shutil.copy2(fonts_dir()/custom["file"],out/"fonts"/custom["file"])
+        vf[-1]+=":fontsdir=fonts"
     args=["-i",str(prepared.resolve())]
     if music:
         args += ["-stream_loop","-1","-i",str(music.resolve()),"-filter_complex",

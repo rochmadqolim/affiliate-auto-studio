@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {SmartThumbnail,loadFonts,type FontItem} from './SmartThumbnail'
 import type {OverlayData} from './SubtitleOverlay'
 type Kind='cover'|'subtitle'
 type Config=Record<string,string|number|boolean>
@@ -15,11 +16,11 @@ async function request<T>(url:string,method='GET',body?:unknown):Promise<T>{
  if(!r.ok){const data=await r.json().catch(()=>({detail:r.statusText}));throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail))}
  return r.json()
 }
-function Controls({kind,config,onChange,disabled}:{kind:Kind;config:Config;onChange:(c:Config)=>void;disabled:boolean}){
+function Controls({kind,config,onChange,disabled,customFonts}:{kind:Kind;config:Config;onChange:(c:Config)=>void;disabled:boolean;customFonts:FontItem[]}){
  return <div className="visual-fields">{fields[kind].map(f=>{
   const value=config[f.key];const set=(v:string|number|boolean)=>onChange({...config,[f.key]:v})
   return <label className="field" key={f.key}>{f.label}
-   {f.options?<select value={String(value)} disabled={disabled} onChange={e=>set(e.target.value)}>{f.options.map(o=><option key={o}>{o}</option>)}</select>:
+   {f.options?<select value={String(value)} disabled={disabled} onChange={e=>set(e.target.value)}>{(f.key==="font"?[...f.options,...customFonts.map(f=>f.family)]:f.options).map(o=><option key={o}>{o}</option>)}</select>:
     typeof value==='boolean'?<input className="switch" type="checkbox" checked={value} disabled={disabled} onChange={e=>set(e.target.checked)}/>:
     typeof value==='number'?<input type="number" min={f.min} max={f.max} value={value} disabled={disabled} onChange={e=>set(Math.min(f.max??100,Math.max(f.min??0,Number(e.target.value))))}/>:
     <input type="color" value={String(value)} disabled={disabled} onChange={e=>set(e.target.value)}/>}
@@ -29,6 +30,9 @@ function Controls({kind,config,onChange,disabled}:{kind:Kind;config:Config;onCha
 export function VisualStudio({id,revision,disabled,onRefresh,onApplied}:{id:string;revision:number;disabled:boolean;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void}){
  const base='/projects/'+id+'/visuals'
  const [kind,setKind]=useState<Kind>('cover')
+ const [smart,setSmart]=useState(true)
+ const [customFonts,setCustomFonts]=useState<FontItem[]>([])
+ useEffect(()=>{void loadFonts().then(setCustomFonts)},[])
  const [catalogs,setCatalogs]=useState<Record<Kind,Catalog>|null>(null)
  const [state,setState]=useState<VisualState|null>(null)
  const [cover,setCover]=useState<Config>({})
@@ -82,6 +86,8 @@ export function VisualStudio({id,revision,disabled,onRefresh,onApplied}:{id:stri
   <div className="section-heading slim"><div><h2>Visual Studio</h2><p>Cover & subtitle template · offline</p></div></div>
   <div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} onClick={()=>{setKind(k);setError('');setMessage('')}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>
   {disabled&&<small>Simpan review / editing settings dan tunggu proses selesai terlebih dahulu.</small>}
+  {kind==="cover"&&<div className="visual-actions"><button className="secondary" onClick={()=>setSmart(!smart)}>{smart?"Legacy cover":"Smart Thumbnail Designer"}</button></div>}
+  {kind==="cover"&&smart?<SmartThumbnail id={id} disabled={blocked} onRefresh={onRefresh} fonts={customFonts} onFonts={setCustomFonts}/>:<>
   <label className="field">Template<select disabled={blocked} value={selected[kind]} onChange={e=>selectTemplate(e.target.value)}><option value="">Custom / konfigurasi project</option>{catalog.templates.map(t=><option key={t.id} value={t.id}>{t.name}{catalog.default===t.id?' · Default':''}</option>)}</select></label>
   <div className="template-gallery">{catalog.templates.map(t=><button type="button" key={t.id} className={'template-card '+(selected[kind]===t.id?'selected':'')} disabled={blocked} onClick={()=>selectTemplate(t.id)}>{t.builtin?<img loading="lazy" src={'/assets/gallery/'+kind+'-'+t.id+'.jpg'} alt={'Contoh '+t.name}/>:<span className="custom-sample" style={{color:String(t.config.primary),background:String(t.config.background??'#34333c'),fontFamily:String(t.config.font)}}>Contoh teks</span>}<strong>{t.name}</strong></button>)}</div>
   <small>Contoh preset dirender pada footage demonstrasi. Pilih lalu Apply untuk preview video kamu.</small>
@@ -98,7 +104,7 @@ export function VisualStudio({id,revision,disabled,onRefresh,onApplied}:{id:stri
    <button className="secondary" disabled={blocked||!state.script_hook} onClick={()=>{setHook(state.script_hook);setChanged(old=>({...old,cover:true}))}}>Ambil Hook dari naskah</button>
    {cover.highlight==='manual'&&<label className="field">Keyword manual<input disabled={blocked} maxLength={250} value={keywords} onChange={e=>{setKeywords(e.target.value);setChanged(old=>({...old,cover:true}))}}/></label>}
   </>}
-  <details><summary>Customize layout & styling</summary><Controls kind={kind} config={config} onChange={setConfig} disabled={blocked}/></details>
+  <details><summary>Customize layout & styling</summary><Controls kind={kind} config={config} onChange={setConfig} disabled={blocked} customFonts={customFonts}/></details>
   {changed[kind]&&<small>Perubahan belum diterapkan ke hasil final. Klik Apply Template.</small>}
   {kind==='cover'?<>
    <div className="visual-actions"><button className="primary" disabled={blocked} onClick={()=>void previewCover()}>Preview Cover</button><button className="secondary" disabled={blocked} onClick={()=>void previewCover(index+1)}>Regenerate frame</button>{picture&&<a className="secondary" href={picture} download="cover.jpg">Download preview</a>}</div>
@@ -106,6 +112,7 @@ export function VisualStudio({id,revision,disabled,onRefresh,onApplied}:{id:stri
    {meta&&<small>Frame {meta.index+1}/{meta.count} · {meta.time.toFixed(2)}s · {meta.position} · font {meta.font_size}px · {meta.face_detection_available?meta.faces+' wajah terdeteksi':'fallback komposisi (face detection tidak tersedia)'}</small>}
   </>:<>
    <small>Apply Template langsung mengubah subtitle sepanjang video tanpa mengganti sumber video.</small>
+  </>}
   </>}
   {working&&<small>Memproses…</small>}{message&&<small>{message}</small>}{error&&<div className="notice danger">{error}</div>}
  </section>

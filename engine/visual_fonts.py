@@ -11,8 +11,25 @@ FILES={"Arial":("arial.ttf","arialbd.ttf","ariali.ttf","arialbi.ttf"),
        "Verdana":("verdana.ttf","verdanab.ttf","verdanai.ttf","verdanaz.ttf"),
        "Impact":("impact.ttf",)*4,
        "Trebuchet MS":("trebuc.ttf","trebucbd.ttf","trebucit.ttf","trebucbi.ttf")}
+def fonts_dir():
+    return Path(os.environ.get("AAS_DATA_DIR",str(Path(__file__).resolve().parents[1])))/"fonts"
+
+def custom_fonts():
+    result=[]
+    for path in sorted(fonts_dir().glob("*")):
+        if path.suffix.lower() not in {".ttf",".otf"} or path.is_symlink():continue
+        try:
+            name=ImageFont.truetype(str(path),24).getname()[0]
+            if name and len(name)<=100 and not any(c in name for c in ",{}\\") and not any(ord(c)<32 for c in name):
+                result.append({"family":name,"file":path.name})
+        except OSError:pass
+    return result
+
 @lru_cache(maxsize=64)
 def font_path(family,weight,italic):
+    for item in custom_fonts():
+        if item["family"]==family:return str(fonts_dir()/item["file"])
+    if family not in FILES:raise RuntimeError("Font tidak terdaftar: "+family)
     index=(1 if weight=="bold" else 0)+(2 if italic else 0)
     if os.name=="nt":
         root=Path(os.environ.get("WINDIR",r"C:\Windows"))/"Fonts"

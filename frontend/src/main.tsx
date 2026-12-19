@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {AudioLines, ArrowRight, Check, CheckCircle2, ChevronDown, Clapperboard, CloudOff, Crop, Download, Film, Folder, FolderOpen, HardDrive, History, LoaderCircle, Monitor, Music2, Plus, Scissors, Search, Sparkles, Upload, Video, X, AlertTriangle, Settings2, Pencil, Play, RotateCcw, Captions, Merge, RefreshCw} from 'lucide-react'
+import {flushSync} from 'react-dom'
+import {AudioLines, ArrowRight, Check, CheckCircle2, ChevronDown, Clapperboard, CloudOff, Crop, Download, Film, Folder, FolderOpen, HardDrive, History, LoaderCircle, Monitor, Music2, Plus, Scissors, Search, Sparkles, Upload, Video, X, AlertTriangle, Settings2, Pencil, Play, RotateCcw, Captions, Merge, RefreshCw, Trash2} from 'lucide-react'
 import {activeWordIndex} from './wordTiming'
 import './style.css'
 import {VisualStudio} from './VisualStudio'
@@ -111,6 +112,11 @@ function App(){
   const [dirty,setDirty]=useState(false)
   const [configDirty,setConfigDirty]=useState(false)
   const [working,setWorking]=useState(false)
+  const [deleteOpen,setDeleteOpen]=useState(false)
+  const [deleteOutputs,setDeleteOutputs]=useState(false)
+  const [deleting,setDeleting]=useState(false)
+  const [deleteError,setDeleteError]=useState('')
+  const deleteDialog=useRef<HTMLDialogElement>(null)
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
   const [find,setFind]=useState('')
@@ -155,7 +161,7 @@ function App(){
     video.addEventListener('ended',stop)
     if(!video.paused)start()
     return()=>{cancelAnimationFrame(frame);video.removeEventListener('play',start);video.removeEventListener('pause',stop);video.removeEventListener('ended',stop)}
-  },[p?.id,p?.has_preview,activeOutput?.id])
+  },[p?.id,p?.has_preview,activeOutput?.id,deleting])
   useEffect(()=>{
     if(p){setAsrModel(p.settings.model);setAsrVocabulary(p.settings.vocabulary??'');setAsrScript(p.settings.reference_script??'')}
   },[p?.id,p?.settings.model,p?.settings.vocabulary,p?.settings.reference_script])
@@ -163,6 +169,35 @@ function App(){
   const choose=(id:string|null)=>{
     if((dirty||configDirty)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
     setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setError('');setNotice('')
+  }
+  useEffect(()=>{
+    const dialog=deleteDialog.current
+    if(deleteOpen&&dialog&&!dialog.open)dialog.showModal()
+    if(!deleteOpen&&dialog?.open)dialog.close()
+  },[deleteOpen])
+  const openDelete=()=>{
+    setDeleteOutputs(false);setDeleteError('');setDeleteOpen(true)
+  }
+  const deleteProject=async()=>{
+    if(!p||busy(p)||working||deleting)return
+    const id=p.id
+    setDeleteError('')
+    // Release file handles before attempting deletion on Windows.
+    const video=videoRef.current
+    if(video){pendingSeek.current=video.currentTime;video.pause();video.removeAttribute('src');video.load()}
+    flushSync(()=>{setDeleting(true);setWorking(true)})
+    try{
+      const result=await api<{id:string;deleted:boolean;cleanup_pending:string[]}>('/projects/'+encodeURIComponent(id)+'?delete_outputs='+deleteOutputs,{method:'DELETE'})
+      if(!result.deleted)throw new Error('Penghapusan belum dikonfirmasi.')
+      refreshGeneration.current++;overlayRequest.current++
+      setProjects(old=>old.filter(x=>x.id!==id))
+      setSelected(null);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setOverlay(null);setOverlayError('');setError('')
+      setDeleteOpen(false)
+      setNotice(deleteOutputs?'Project dan output terkait dihapus.':'Project dihapus. Output final dan thumbnail tetap tersimpan di folder output.')
+      if(result.cleanup_pending.length)setError('Project dihapus, tetapi pembersihan folder belum selesai. Periksa log: '+result.cleanup_pending.join(', '))
+      void refresh()
+    }catch(e){setDeleteError((e as Error).message)}
+    finally{setDeleting(false);setWorking(false)}
   }
   const action=async(fn:()=>Promise<Project>,message?:string)=>{
     setWorking(true);setError('');setNotice('')
@@ -216,17 +251,25 @@ function App(){
       <button className={'new-button '+(!selected?'selected':'')} disabled={working} onClick={()=>choose(null)}><Plus size={19}/> Project baru</button>
       <div className="sidebar-heading"><History size={15}/> Project history <span>{projects.length}</span></div>
       <div className="project-list">{projects.length===0?<p>Belum ada project.</p>:projects.map(item=><button key={item.id} onClick={()=>choose(item.id)} disabled={working} className={'project-item '+(item.id===selected?'active':'')}><div className="project-icon"><Film size={17}/></div><div><strong>{item.settings.product}</strong><small>{item.settings.framework} · {statusLabels[item.status]}</small></div>{item.status==='rendered'&&<CheckCircle2 size={15} className="success-icon"/>}</button>)}</div>
-      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.2.3'} · Offline-first</small></div>
+      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.2.5'} · Offline-first</small></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten. Studio akan mengurus editing.'}</p></div><div className="header-right">{p?<Badge p={p}/>:<span className="local-tag"><HardDrive size={15}/> Local processing</span>}</div></header>
+      <header className="topbar"><div><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten. Studio akan mengurus editing.'}</p></div><div className="header-right">{p?<><Badge p={p}/><button className="delete-trigger" disabled={isBusy||working} title={isBusy?'Project sedang diproses':'Hapus project'} onClick={openDelete}><Trash2 size={16}/> Hapus project</button></>:<span className="local-tag"><HardDrive size={15}/> Local processing</span>}</div></header>
       {error&&<div className="notice danger global-notice"><AlertTriangle size={19}/><span>{error}</span><button className="icon-btn" onClick={()=>setError('')}><X size={17}/></button></div>}
       {notice&&<div className="notice success global-notice"><CheckCircle2 size={19}/><span>{notice}</span><button className="icon-btn" onClick={()=>setNotice('')}><X size={17}/></button></div>}
+      <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
+        <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{p?.settings.product}</p></div></div>
+        <p>Video sumber, preview, subtitle, dan data project akan dihapus permanen dari Studio.</p>
+        <label className="delete-option"><input type="checkbox" checked={deleteOutputs} disabled={deleting||!p?.outputs.length} onChange={e=>setDeleteOutputs(e.target.checked)}/><span><strong>Hapus juga hasil render dan thumbnail</strong><small>{p?.outputs.length??0} output tercatat. Jika tidak dicentang, file tetap tersimpan di folder output.</small></span></label>
+        {deleteError&&<div role="alert" className="notice danger"><AlertTriangle size={18}/><span>{deleteError}</span></div>}
+        {p&&busy(p)&&<p className="delete-warning">Project sedang diproses. Tunggu hingga selesai.</p>}
+        <div className="delete-actions"><button className="secondary" autoFocus disabled={deleting} onClick={()=>setDeleteOpen(false)}>Batal</button><button className="delete-confirm" disabled={deleting||working||!p||busy(p)} onClick={()=>void deleteProject()}>{deleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {deleting?'Menghapus…':'Hapus permanen'}</button></div>
+      </dialog>
       {!p?<NewProject health={health} onCreate={create} working={working}/>:<>
         <div className="steps">{stages.map(({label,icon:Icon},i)=><div key={label} className={'step '+(stageIndex>=i?'current':'')+(stageIndex>i?' complete':'')}><div className="step-icon">{stageIndex>i?<Check size={15}/>:<Icon size={17}/>}</div><span>{label}</span>{i!==3&&<div className="step-line"/>}</div>)}</div>
         {isBusy&&<section className="panel progress-card"><div className="progress-head"><div className="working-icon"><LoaderCircle className="spin" size={25}/></div><div><h2>{p.message}</h2><p>Proses berlangsung di laptop. Biarkan server tetap berjalan.</p></div><strong>{p.progress}%</strong></div><div className="progress-track"><div style={{width:p.progress+'%'}}/></div></section>}
         {p.error&&<div className="notice danger"><AlertTriangle size={19}/><div><strong>Proses mengalami kendala</strong><p>{p.message}</p>{['prepare','transcribe'].includes(p.stage)&&!p.cues.length&&<button className="secondary" disabled={working} onClick={()=>action(()=>api('/projects/'+p.id+'/retry',{method:'POST'}))}><RotateCcw size={15}/> Coba lagi</button>}</div></div>}
-        {p.has_preview&&<div className="editor-grid">
+        {p.has_preview&&!deleting&&<div className="editor-grid">
           <div className="preview-column">
             <section className="panel preview-panel">
               <div className="section-heading slim"><div><h2>Video preview</h2><p>{activeOutput?'Video final':dirty?'Review subtitle (draft belum disimpan)':'Subtitle real-time · video penuh'}</p></div><span className="aspect">9:16</span></div>

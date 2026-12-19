@@ -284,11 +284,18 @@ def render_job(pid):
         write_json(out/"render_settings.json",{"settings":s,"revision":p["revision"],"approved_revision":p["approved_revision"]})
         cover_error=None
         try:
-            if not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
+            if not s.get("smart_thumbnail") and not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
             with measured("cover_render",pid):
-                cover_meta=generate(folder(pid)/"prepared.mp4",p["cues"],hook_for(p),
-                s.get("cover_visual") or TEMPLATES.default("cover") or CoverStyle().model_dump(),
-                out/"cover.jpg",s.get("cover_index",0),s.get("cover_keywords",""),ranked_for(p,hook_for(p)))
+                if s.get("smart_thumbnail"):
+                    from engine.smart_thumbnail import Design,render_project,jpeg
+                    design=Design.model_validate(s["smart_thumbnail"])
+                    image=render_project(folder(pid)/"smart_thumbnail",folder(pid)/"prepared.mp4",design,MODELS/"smart-thumbnail"/"u2net.onnx")
+                    (out/"cover.jpg").write_bytes(jpeg(image))
+                    cover_meta={"smart_thumbnail":design.model_dump()}
+                else:
+                    cover_meta=generate(folder(pid)/"prepared.mp4",p["cues"],hook_for(p),
+                    s.get("cover_visual") or TEMPLATES.default("cover") or CoverStyle().model_dump(),
+                    out/"cover.jpg",s.get("cover_index",0),s.get("cover_keywords",""),ranked_for(p,hook_for(p)))
             write_json(out/"cover_metadata.json",cover_meta)
         except Exception as exc:
             LOG.exception("cover render failed project=%s",pid)
@@ -319,12 +326,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.2.3 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.2.5 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.2.3",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.2.5",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -356,7 +363,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.2.3"}
+            "output_dir":str(OUTPUT),"version":"0.2.5"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -405,6 +412,81 @@ def create_project(config:str=Form(...),video:UploadFile=File(...)):
 @app.get("/api/projects/{pid}")
 def project(pid:str):
     return public(get(pid))
+
+def deletion_path(root:Path,name:str)->Path:
+    """Only a direct, real child of its designated root may be staged."""
+    if not isinstance(name,str) or not name or name in {".",".."} or any(c in name for c in ("/","\\",":")) or name.casefold().startswith(".aas-delete-") or name.endswith((".", " ")) or any(ord(c)<32 for c in name):
+        raise HTTPException(409,"Lokasi data project tidak aman.")
+    if root.resolve()!=root or root.is_symlink() or (hasattr(root,"is_junction") and root.is_junction()):
+        raise HTTPException(409,"Root data project tidak aman.")
+    path=root/name
+    try:
+        if path.is_symlink() or (hasattr(path,"is_junction") and path.is_junction()) or path.resolve()!=root/name:
+            raise HTTPException(409,"Lokasi data project tidak aman.")
+        if path.exists() and not path.is_dir():
+            raise HTTPException(409,"Lokasi data project bukan folder.")
+    except OSError as exc:
+        raise HTTPException(409,"Lokasi data project tidak dapat diperiksa.") from exc
+    return path
+
+@app.delete("/api/projects/{pid}")
+def delete_project(pid:str,delete_outputs:bool=False):
+    # Visual previews use the same lock; never remove media they are reading.
+    if not VISUAL_LOCK.acquire(blocking=False):
+        LOG.warning("delete refused project=%s reason=visual_busy",pid)
+        raise HTTPException(409,"Preview visual sedang diproses. Coba lagi setelah selesai.")
+    try:
+        with LOCK, measured("delete_project",pid):
+            p=get(pid); ensure_idle(p)
+            primary=deletion_path(PROJECTS,pid)
+            paths=[primary]
+            if delete_outputs:
+                with connect() as con:
+                    other=[json.loads(row[0]) for row in con.execute("SELECT body FROM projects WHERE id<>?",(pid,))]
+                shared={o.get("folder","").casefold() for q in other for o in q.get("outputs",[]) if isinstance(o.get("folder"),str)}
+                for record in p.get("outputs",[]):
+                    name=record.get("folder")
+                    path=deletion_path(OUTPUT,name)
+                    if name.casefold() in shared:
+                        raise HTTPException(409,"Folder output juga dirujuk project lain; hapus tanpa output.")
+                    if path not in paths: paths.append(path)
+            # Move on the same volume first. A failed move or DB commit restores
+            # prior moves; no recursive removal occurs before a successful commit.
+            moves=[]
+            con=connect()
+            try:
+                for path in paths:
+                    if not path.exists(): continue
+                    staged=path.parent/(".aas-delete-"+uuid.uuid4().hex)
+                    LOG.info("delete stage project=%s original=%s staged=%s",pid,path,staged)
+                    path.rename(staged)
+                    moves.append((path,staged))
+                con.execute("DELETE FROM projects WHERE id=?",(pid,))
+                con.commit()
+            except Exception as exc:
+                con.rollback()
+                failed=[]
+                for original,staged in reversed(moves):
+                    try: staged.rename(original)
+                    except OSError:
+                        failed.append(str(staged))
+                        LOG.exception("delete restore failed project=%s original=%s staged=%s",pid,original,staged)
+                LOG.exception("delete failed project=%s",pid)
+                detail="Project gagal dihapus. Tutup video/folder yang sedang digunakan lalu coba lagi."
+                if failed: detail="Penghapusan gagal; pemulihan folder tidak lengkap. Periksa log dan folder: "+", ".join(failed)
+                raise HTTPException(409,detail) from exc
+            finally:
+                con.close()
+            warnings=[]
+            for original,staged in moves:
+                try: shutil.rmtree(staged)
+                except OSError:
+                    LOG.exception("delete cleanup failed project=%s staged=%s",pid,staged)
+                    warnings.append(str(staged))
+            LOG.info("delete complete project=%s delete_outputs=%s folders=%d cleanup_pending=%d",pid,delete_outputs,len(moves),len(warnings))
+            return {"id":pid,"deleted":True,"delete_outputs":delete_outputs,"cleanup_pending":warnings}
+    finally:
+        VISUAL_LOCK.release()
 
 @app.get("/api/projects/{pid}/preview")
 def preview(pid:str):
@@ -595,6 +677,7 @@ def apply_cover(pid:str,body:CoverRequest):
         if hook:
             try: compose(Image.new("RGB",(1080,1920)),hook,body.config.model_dump(),{"top":0,"middle":1,"bottom":2},body.keywords)
             except (ValueError,RuntimeError) as exc: raise HTTPException(422,str(exc))
+        p["settings"].pop("smart_thumbnail",None)
         p["settings"].update(cover_visual=body.config.model_dump(),hook_text=body.hook.strip(),cover_keywords=body.keywords,cover_index=body.index)
         return public(put(p))
 
@@ -639,6 +722,7 @@ def cover_preview(pid:str,body:CoverRequest):
     hook=body.hook.strip() or hook_for({**p,"settings":{**p["settings"],"hook_text":""}})
     if not hook: raise HTTPException(422,"Isi Hook terlebih dahulu.")
     with VISUAL_LOCK:
+        get(pid)
         try:
             with measured("cover_preview",pid):
                 meta=generate(prepared,p["cues"],hook,body.config.model_dump(),folder(pid)/"cover_preview.jpg",body.index,body.keywords,ranked_for(p,hook))
@@ -677,6 +761,7 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
              "-map","0:v:0","-map","0:a:0","-c:v","libx264","-threads","2","-preset","ultrafast","-pix_fmt","yuv420p",
              "-c:a","aac","-movflags","+faststart","preview.mp4"]
         with VISUAL_LOCK, measured("subtitle_preview",pid):
+            get(pid)
             result=subprocess.run(cmd,cwd=temp,capture_output=True,text=True,timeout=180)
         if result.returncode: raise RuntimeError(result.stderr[-2000:])
         return FileResponse(temp/"preview.mp4",media_type="video/mp4",headers={"Cache-Control":"no-store","X-Preview-Start":str(start),"X-Visual-Revision":str(p.get("visual_revision",0))},background=BackgroundTask(shutil.rmtree,temp,ignore_errors=True))
@@ -684,6 +769,9 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
         LOG.exception("subtitle preview failed project=%s",pid)
         shutil.rmtree(temp,ignore_errors=True)
         raise HTTPException(422,"Preview gagal: "+str(exc))
+
+from backend.smart_routes import register as register_smart
+register_smart(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK,DATA,MODELS)
 
 @app.get("/api/projects/{pid}/outputs/{oid}/cover")
 def output_cover(pid:str,oid:str):

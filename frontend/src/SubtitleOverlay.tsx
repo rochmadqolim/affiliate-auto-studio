@@ -1,4 +1,5 @@
-import {useEffect,useMemo,useRef} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
+import {loadFonts} from './SmartThumbnail'
 import {activeEvents,frameFor,parseAss, type Event, type Run} from './assOverlay'
 export type OverlayData={revision:number;visual_revision:number;ass:string}
 function drawEvent(ctx:CanvasRenderingContext2D,e:Event,time:number){
@@ -31,11 +32,13 @@ function drawEvent(ctx:CanvasRenderingContext2D,e:Event,time:number){
 }
 export function SubtitleOverlay({ass,time}:{ass:string;time:number}){
  const events=useMemo(()=>parseAss(ass),[ass]),ref=useRef<HTMLCanvasElement>(null)
+ const [fontTick,setFontTick]=useState(0)
+ useEffect(()=>{let live=true;void loadFonts().then(()=>{if(live)setFontTick(t=>t+1)});return()=>{live=false}},[ass])
  useEffect(()=>{
   const canvas=ref.current;if(!canvas)return
   const ctx=canvas.getContext('2d');if(!ctx)return
   ctx.clearRect(0,0,1080,1920)
   for(const e of activeEvents(events,time))drawEvent(ctx,e,time)
- },[events,time])
+ },[events,time,fontTick])
  return <div className="realtime-subtitle" aria-hidden="true"><canvas ref={ref} width={1080} height={1920}/></div>
 }
