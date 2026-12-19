@@ -31,6 +31,23 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts}:{id:string;
  const ensureSource=async(next:Design)=>{
    if(next.source==='auto'&&!frames.length){const list=await req<Frame[]>(base+'/frames');F(list);if(list.length){next={...next,time:list[0].time,mask:''};D(next)}}return next
  }
+ const download=()=>void run(async()=>{
+  const next=await ensureSource(d)
+  const res=await fetch('/api'+base+'/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)})
+  if(!res.ok){const data=await res.json().catch(()=>({detail:res.statusText}));throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail))}
+  const blob=await res.blob()
+  const url=URL.createObjectURL(blob)
+  const link=document.createElement('a')
+  link.href=url
+  link.download='thumbnail-'+(next.name.replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'design')+'.jpg'
+  document.body.appendChild(link);link.click();link.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),60000)
+  // Show the same full-resolution composition, not the reduced gallery image.
+  const reader=new FileReader()
+  reader.onload=()=>{if(typeof reader.result==='string')I(reader.result)}
+  reader.readAsDataURL(blob)
+  M('File thumbnail siap diunduh (1080 × 1920 JPG).')
+ })
  const setLayer=(v:Partial<Layer>)=>D({...d,layers:d.layers.map((l,i)=>i===sel?{...l,...v}:l)})
  const choose=(design:Design)=>{const parts=hook.split(/\s+/);const textIndices=design.layers.map((l,i)=>l.kind==="text"?i:-1).filter(i=>i>=0);const layers=state.presets.includes(design)?design.layers.map((l,i)=>i===textIndices[0]?{...l,text:textIndices.length>1?parts.slice(0,-1).join(" ")||hook:hook}:i===textIndices[1]?{...l,text:parts.length>1?parts.at(-1)||"":""}:l):design.layers;const next={...design,layers,source:d.source,time:d.time,upload:d.upload,mask:d.mask};D(next);Q(0);void run(async()=>preview(await ensureSource(next)))}
  const source=(next:Partial<Design>)=>{const x={...d,...next,mask:''};D(x);void run(()=>preview(x))}
@@ -65,7 +82,7 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts}:{id:string;
    {maskMode&&<canvas ref={canvas} width={1080} height={1920} className="smart-mask" onPointerDown={paint} onPointerMove={paint}/>}
   </div>
   {maskMode&&<div className="visual-actions"><button className="secondary" onClick={()=>ER(!erase)}>{erase?'Erase':'Add'} mask</button><input type="range" min={10} max={120} value={brush} onChange={e=>BR(Number(e.target.value))}/><button disabled={blocked} className="primary" onClick={maskSave}>Save mask</button><button className="secondary" onClick={()=>MM(false)}>Cancel</button></div>}
-  <div className="visual-actions"><button className="secondary" disabled={blocked} onClick={maskStart}>Refine subject mask</button><button className="secondary" disabled={blocked} onClick={()=>void run(async()=>preview(await ensureSource(d)))}>Preview</button></div>
+  <div className="visual-actions"><button className="secondary" disabled={blocked} onClick={maskStart}>Refine subject mask</button><button className="secondary" disabled={blocked} onClick={()=>void run(async()=>preview(await ensureSource(d)))}>Preview</button><button className="secondary" disabled={blocked||maskMode} onClick={download}>Download Thumbnail</button></div>
   <div className="smart-layers">{d.layers.map((l,i)=><button className={'secondary '+(sel===i?'selected':'')} key={i} onClick={()=>Q(i)}>{i+1}. {l.kind==='text'?l.text.slice(0,26):l.kind}{l.visible?'':' (hidden)'}</button>)}</div>
   <div className="visual-actions">{(['text','rect','gradient','subject','photo'] as const).map(k=><button key={k} disabled={blocked||d.layers.length>=32} className="secondary" onClick={()=>{Q(d.layers.length);D({...d,layers:[...d.layers,{...newLayer,kind:k,...(k==='subject'?{x:0,y:0,w:1080,h:1920}:{})}]})}}>+ {k}</button>)}</div>
   {layer&&<><div className="visual-actions"><button disabled={blocked} className="secondary" onClick={()=>move(-1)}>Back</button><button disabled={blocked} className="secondary" onClick={()=>move(1)}>Front</button><button disabled={blocked} className="secondary" onClick={()=>setLayer({visible:!layer.visible})}>{layer.visible?'Hide':'Show'}</button><button disabled={blocked} className="secondary" onClick={()=>{D({...d,layers:d.layers.filter((_,i)=>i!==sel)});Q(Math.max(0,sel-1))}}>Remove</button></div>

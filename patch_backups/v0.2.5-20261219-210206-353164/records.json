@@ -1,0 +1,13 @@
+{
+  "backend/main.py": true,
+  "backend/smart_routes.py": true,
+  "frontend/dist/assets/index-3DNCsP14.js": false,
+  "frontend/dist/assets/index-Db0UL3SJ.css": true,
+  "frontend/dist/index.html": true,
+  "frontend/package-lock.json": true,
+  "frontend/package.json": true,
+  "frontend/src/SmartThumbnail.tsx": true,
+  "frontend/src/main.tsx": true,
+  "tests/test_v0251.py": false,
+  "tests/ui_v0251.py": false
+}

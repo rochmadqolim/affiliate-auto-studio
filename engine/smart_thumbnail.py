@@ -154,40 +154,28 @@ def jpeg(image,small=False):
 
 def data_uri(image,small=False):return "data:image/jpeg;base64,"+base64.b64encode(jpeg(image,small)).decode()
 
-def reference(image,tessdata,model=None):
-    """OCR boxes and sampled colors; inferred, editable layers, never reference photo."""
-    img=ImageOps.fit(image,(W,H))
-    import tempfile,csv
-    with tempfile.TemporaryDirectory() as d:
-        p=Path(d)/"reference.png";img.save(p)
-        exe=os.environ.get("AAS_TESSERACT","tesseract")
-        raw=subprocess.check_output([exe,str(p),"stdout","--tessdata-dir",str(tessdata),"-l","eng+ind","--psm","11","tsv"],text=True,encoding="utf-8",timeout=60)
-    rows=list(csv.DictReader(io.StringIO(raw),delimiter="\t"));layers=[]
-    groups={}
-    for r in rows:
-        if r.get("text","").strip() and float(r.get("conf",-1))>=35:
-            groups.setdefault(tuple(r[k] for k in ["block_num","par_num","line_num"]),[]).append(r)
-    for items in list(groups.values())[:20]:
-        x=min(int(r["left"]) for r in items);y=min(int(r["top"]) for r in items)
-        right=max(int(r["left"])+int(r["width"]) for r in items);bottom=max(int(r["top"])+int(r["height"]) for r in items)
-        crop=np.asarray(img.crop((x,y,right,bottom))); flat=crop.reshape(-1,3); lum=flat.mean(axis=1)
-        # Compare central glyph pixels to perimeter color; approximate foreground.
-        border=np.concatenate([crop[0],crop[-1],crop[:,0],crop[:,-1]])
-        bg=np.median(border,axis=0).astype(int)
-        delta=np.linalg.norm(flat.astype(float)-bg,axis=1)
-        fg=np.median(flat[delta>=np.percentile(delta,80)],axis=0).astype(int)
-        hexcolor=lambda v:"#%02x%02x%02x"%tuple(v)
-        text=" ".join(r["text"] for r in items)
-        condensed=text.isupper() and (right-x)/max(1,len(text)*(bottom-y))<.75
-        uniform=float(np.mean(np.std(border.astype(float),axis=0)))<22
-        layers.append(Layer(text=text,font="Impact" if condensed else "Arial",x=max(0,x-18),y=max(0,y-35),w=min(W-x+18,max(80,right-x+36)),h=min(H-y+35,max(90,bottom-y+85)),size=min(200,max(22,bottom-y)),color=hexcolor(fg),background=hexcolor(bg),box=uniform and np.linalg.norm(bg-fg)>80,align="left",stroke=1))
-    if not layers:raise ValueError("OCR tidak menemukan teks. Gunakan editor manual.")
+def reference(image,tessdata,model=None,logger=None):
+    """Analyze editable text without using the reference as the project image."""
+    from .reference_ocr import analyze_reference
+    import logging,tempfile
+    log=logger or logging.getLogger("aas")
+    image=ImageOps.exif_transpose(image).convert("RGB")
+    rows=analyze_reference(image,tessdata,log)
+    if not rows:
+        # Existing frontend accepts a Design and displays its name in the
+        # editor. Return a clearly labeled editable draft, not an HTTP error.
+        log.info("reference_ocr fallback=manual no_text")
+        return Design(name="OCR kosong - edit manual",layers=[Layer(text="Teks baru")])
+    layers=[Layer.model_validate(row) for row in rows]
     if model and model.is_file():
-        # Heuristic only: subject overlap in OCR text areas suggests depth layering.
+        # Use the same aspect-preserving mapping as the OCR layer coordinates.
+        # Segmentation is optional, and failure must not discard detected text.
         try:
+            img=ImageOps.pad(image,(W,H),color=(0,0,0))
             with tempfile.TemporaryDirectory() as d:
                 mask=np.asarray(segment(img,Path(d),model))
                 if any(float((mask[l.y:min(H,l.y+l.h),l.x:min(W,l.x+l.w)]>160).mean())>.13 for l in layers):
                     layers.append(Layer(kind="subject",x=0,y=0,w=W,h=H))
-        except (RuntimeError,ValueError,ImportError):pass
+        except Exception:
+            log.warning("reference_ocr optional segmentation failed",exc_info=True)
     return Design(name="Imported reference",layers=layers)

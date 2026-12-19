@@ -1,6 +1,6 @@
 {
   "name": "affiliate-auto-studio",
-  "version": "0.2.5",
+  "version": "0.2.5-hotfix.1",
   "private": true,
   "type": "module",
   "scripts": {

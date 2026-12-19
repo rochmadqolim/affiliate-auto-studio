@@ -2,7 +2,7 @@
 import io,json,os,re,uuid,hashlib,shutil
 from pathlib import Path
 from fastapi import HTTPException, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from PIL import Image,ImageFont,ImageOps
 from engine import smart_thumbnail as st
 from engine.visual_fonts import fonts_dir,custom_fonts,font,font_path,FILES
@@ -86,7 +86,7 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
     @app.post("/api/projects/{pid}/smart/reference")
     def reference(pid:str,file:UploadFile=File(...)):
         def action():
-            project(pid);return st.reference(image_upload(file),tess,model).model_dump()
+            project(pid);return st.reference(image_upload(file),tess,model,logger=LOG).model_dump()
         with VISUAL_LOCK,measured("smart_reference",pid):return call(action)
     @app.post("/api/projects/{pid}/smart/preview")
     def preview(pid:str,d:st.Design):
@@ -94,6 +94,16 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
             p,root,video=project(pid);validate(p,d)
             return {"image":st.data_uri(st.render_project(root,video,d,model))}
         with VISUAL_LOCK,measured("smart_preview",pid):return call(action)
+    @app.post("/api/projects/{pid}/smart/download")
+    def download(pid:str,d:st.Design):
+        def action():
+            p,root,video=project(pid);validate(p,d)
+            image=st.render_project(root,video,d,model)
+            slug=re.sub(r"[^a-zA-Z0-9_-]+","-",d.name).strip("-")[:60] or "thumbnail"
+            return Response(st.jpeg(image),media_type="image/jpeg",headers={
+                "Content-Disposition":f'attachment; filename="thumbnail-{slug}.jpg"',
+                "Cache-Control":"no-store"})
+        with VISUAL_LOCK,measured("smart_download",pid):return call(action)
     @app.post("/api/projects/{pid}/smart/gallery")
     def gallery(pid:str,d:st.Design):
         def action():
