@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {useToast} from './Toast'
 
 export type FontItem={family:string;file:string}
 export async function loadFonts():Promise<FontItem[]>{
@@ -26,14 +27,15 @@ function sourceOf(d:Design):Source{return {source:d.source,time:d.time,upload:d.
 
 export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPicture,onShowCover}:{id:string;disabled:boolean;onRefresh:()=>void;fonts:FontItem[];onFonts:(f:FontItem[])=>void;onCoverPicture:(picture:string)=>void;onShowCover:()=>void}){
  const base='/projects/'+id+'/smart'
+ const notify=useToast()
  const [state,S]=useState<State|null>(null),[hook,H]=useState(''),[source,U]=useState<Source>(autoSource)
  const [candidates,C]=useState<Candidate[]>([]),[recommended,R]=useState(''),[draft,D]=useState<Design|null>(null)
  const [picture,I]=useState(''),[selected,Q]=useState(''),[fontChoice,FC]=useState(''),[saved,A]=useState<Design|null>(null)
- const [dirty,T]=useState(false),[working,B]=useState(false),[error,E]=useState(''),[message,M]=useState('')
+ const [dirty,T]=useState(false),[working,B]=useState(false),[error,E]=useState('')
  const started=useRef(false),alive=useRef(true)
  useEffect(()=>{onCoverPicture(picture)},[picture,onCoverPicture])
 
- const choose=(item:Candidate)=>{if(!item.image)return;D(item.design);I(item.image);Q(item.design.name);T(false);M('')}
+ const choose=(item:Candidate)=>{if(!item.image)return;D(item.design);I(item.image);Q(item.design.name);T(false)}
  const generate=async(value:string,from:Source,customFont:string,keepSaved=false,nextFrame=false)=>{
   const result=await req<Options>(base+'/options','POST',{...from,hook:value,font:customFont,next_frame:nextFrame})
   if(!alive.current)return
@@ -44,7 +46,7 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPictu
    else {D(null);I('');Q('');T(false);throw Error('Tidak ada desain yang berhasil dirender. Pendekkan hook atau coba frame lain.')}
   }else T(false)
  }
- const run=async(fn:()=>Promise<void>)=>{B(true);E('');M('');try{await fn()}catch(e){if(alive.current)E(e instanceof Error?e.message:String(e))}finally{if(alive.current)B(false)}}
+ const run=async(fn:()=>Promise<void>)=>{B(true);E('');try{await fn()}catch(e){if(alive.current)notify('error',e instanceof Error?e.message:String(e))}finally{if(alive.current)B(false)}}
 
  useEffect(()=>{
   let live=true;alive.current=true;started.current=false
@@ -52,7 +54,7 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPictu
    if(!live)return
    const h=(s.design&&textOf(s.design))||s.hooks[0]||s.hook
    H(h);D(s.design);A(s.design);U(s.design?sourceOf(s.design):autoSource);S(s)
-  }).catch(e=>live&&E(String(e)))
+  }).catch(e=>{if(live){E(String(e));notify('error',String(e))}})
   return()=>{live=false;alive.current=false}
  },[id])
  // An idle, prepared project gets one automatic frame selection and five
@@ -63,7 +65,7 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPictu
   void run(async()=>{
    if(state.design){
     try{const p=await req<{image:string}>(base+'/preview','POST',state.design);if(alive.current)I(p.image)}
-    catch(e){if(alive.current)E('Preview desain tersimpan: '+String(e))}
+    catch(e){if(alive.current)notify('warning','Preview desain tersimpan: '+String(e))}
    }
    if(hook.trim())await generate(hook,source,fontChoice,!!state.design)
   })
@@ -73,8 +75,8 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPictu
  const blocked=disabled||working
  const canExport=!!draft&&!dirty&&!blocked
  const unapplied=!!draft&&JSON.stringify(draft)!==JSON.stringify(saved)
- const refresh=()=>void run(()=>generate(hook,source,fontChoice))
- const changeText=(v:string)=>{H(v);T(true);M('')}
+ const refresh=()=>void run(async()=>{await generate(hook,source,fontChoice);if(alive.current)notify('success','Preview desain diperbarui.')})
+ const changeText=(v:string)=>{H(v);T(true)}
  const download=()=>void run(async()=>{
   if(!draft)return
   const res=await fetch('/api'+base+'/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)})
@@ -87,13 +89,13 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPictu
   link.href=url;link.download=encoded?decodeURIComponent(encoded):plain??'thumbnail.jpg'
   document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
   const reader=new FileReader();reader.onload=()=>{if(alive.current&&typeof reader.result==='string')I(reader.result)};reader.readAsDataURL(blob)
-  M('File thumbnail siap diunduh (1080 × 1920 JPG).')
+  notify('success','File thumbnail siap diunduh (1080 × 1920 JPG).')
  })
  const apply=()=>void run(async()=>{
   if(!draft)return
   const p=await req<{image:string}>(base,'PUT',draft)
   if(!alive.current)return
-  I(p.image);A(draft);M('Thumbnail diterapkan ke final render.');onRefresh()
+  I(p.image);A(draft);notify('success','Thumbnail diterapkan ke final render.');onRefresh()
  })
  return <div className="smart-designer simplified-thumbnail">
   <label className="field">Hook thumbnail<textarea aria-label="Hook thumbnail" rows={2} maxLength={400} disabled={blocked} value={hook} onChange={e=>changeText(e.target.value)} placeholder="Isi teks thumbnail"/></label>
@@ -128,13 +130,13 @@ export function SmartThumbnail({id,disabled,onRefresh,fonts,onFonts,onCoverPictu
   <details className="simple-options">
    <summary>Opsi tambahan</summary>
    <div className="visual-actions">
-    <button className="secondary" disabled={blocked||!hook.trim()} onClick={()=>void run(()=>generate(hook,autoSource,fontChoice))}>Auto Best Frame</button>
-    <button className="secondary" disabled={blocked||!hook.trim()} onClick={()=>void run(()=>generate(hook,{source:'auto',time:source.time,upload:''},fontChoice,false,true))}>Ganti frame</button>
-    <label className="secondary smart-upload">Upload gambar<input type="file" accept="image/*" disabled={blocked||!hook.trim()} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(async()=>{const r=await req<{upload:string}>(base+'/upload','POST',form(f));await generate(hook,{source:'upload',time:0,upload:r.upload},fontChoice)})}}/></label>
+    <button className="secondary" disabled={blocked||!hook.trim()} onClick={()=>void run(async()=>{await generate(hook,autoSource,fontChoice);if(alive.current)notify('success','Best frame dipilih.')})}>Auto Best Frame</button>
+    <button className="secondary" disabled={blocked||!hook.trim()} onClick={()=>void run(async()=>{await generate(hook,{source:'auto',time:source.time,upload:''},fontChoice,false,true);if(alive.current)notify('success','Frame thumbnail diperbarui.')})}>Ganti frame</button>
+    <label className="secondary smart-upload">Upload gambar<input type="file" accept="image/*" disabled={blocked||!hook.trim()} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(async()=>{const r=await req<{upload:string}>(base+'/upload','POST',form(f));await generate(hook,{source:'upload',time:0,upload:r.upload},fontChoice);if(alive.current)notify('success','Gambar thumbnail diunggah.')})}}/></label>
    </div>
    <label className="field">Font kustom (opsional)<select disabled={blocked} value={fontChoice} onChange={e=>{FC(e.target.value);T(true)}}><option value="">Font bawaan template</option>{fonts.map(f=><option key={f.family}>{f.family}</option>)}</select></label>
-   <label className="secondary smart-upload">Import TTF / OTF<input type="file" accept=".ttf,.otf" disabled={blocked} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(async()=>{await req('/fonts','POST',form(f));if(alive.current){onFonts(await loadFonts());M('Font berhasil ditambahkan.')}})}}/></label>
+   <label className="secondary smart-upload">Import TTF / OTF<input type="file" accept=".ttf,.otf" disabled={blocked} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(async()=>{await req('/fonts','POST',form(f));if(alive.current){onFonts(await loadFonts());notify('success','Font berhasil ditambahkan.')}})}}/></label>
   </details>
-  {working&&<p role="status">Memproses thumbnail…</p>}{message&&<p role="status">{message}</p>}{error&&<div className="notice danger" role="alert">{error}</div>}
+  {working&&<p role="status">Memproses thumbnail…</p>}
  </div>
 }

@@ -6,6 +6,8 @@ import {activeWordIndex} from './wordTiming'
 import './style.css'
 import {VisualStudio} from './VisualStudio'
 import {SubtitleOverlay,type OverlayData} from './SubtitleOverlay'
+import {AppearanceToolbar,useAppearance} from './AppearanceToolbar'
+import {ToastProvider,useToast} from './Toast'
 
 type RenderConfig={style:string;caption_mode:'word'|'phrase';motion:boolean;auto_zoom:boolean;music:string|null;music_volume:number;noise_reduction:boolean}
 type ColorTreatment='natural'|'warm'|'vibrant'
@@ -140,6 +142,8 @@ function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file
   </form>
 }
 function App(){
+  const [appearance,setAppearance]=useAppearance()
+  const notify=useToast()
   const [tab,setTab]=useState<WorkspaceTab>('review')
   const [sidebarCollapsed,setSidebarCollapsed]=useState(false)
   const [canvasMode,setCanvasMode]=useState<'video'|'cover'>('video')
@@ -155,13 +159,15 @@ function App(){
   const [dirty,setDirty]=useState(false)
   const [configDirty,setConfigDirty]=useState(false)
   const [working,setWorking]=useState(false)
-  const [deleteOpen,setDeleteOpen]=useState(false)
+  const [deleteTargetId,setDeleteTargetId]=useState<string|null>(null)
+  const deleteOpen=deleteTargetId!==null
+  const setDeleteOpen=(open:boolean)=>{if(!open)setDeleteTargetId(null)}
   const [deleteOutputs,setDeleteOutputs]=useState(false)
   const [deleting,setDeleting]=useState(false)
   const [deleteError,setDeleteError]=useState('')
   const deleteDialog=useRef<HTMLDialogElement>(null)
-  const [error,setError]=useState('')
-  const [notice,setNotice]=useState('')
+  const lastPollError=useRef('')
+  const statusHistory=useRef(new Map<string,string>())
   const [find,setFind]=useState('')
   const [replacement,setReplacement]=useState('')
   const [showFind,setShowFind]=useState(false)
@@ -181,6 +187,8 @@ function App(){
   const pendingSeek=useRef<number|null>(null)
   const importRef=useRef<HTMLInputElement>(null)
   const p=projects.find(item=>item.id===selected)
+  const deleteTarget=projects.find(item=>item.id===deleteTargetId)
+  const deletingActive=deleting&&deleteTargetId===selected
   const approved=p&&p.approved_revision===p.revision&&p.cues.length>0
   const isBusy=!!p&&busy(p)
   useEffect(()=>{if(tab==='design'&&p?.has_preview&&!isBusy)setDesignProject(p.id)},[tab,p?.id,p?.has_preview,isBusy])
@@ -201,9 +209,31 @@ function App(){
     }
   }
   const playHook=(video:HTMLVideoElement)=>{
-    void video.play().catch(()=>setNotice('Tekan Play pada video untuk preview hook.'))
+    void video.play().catch(()=>notify('info','Tekan Play pada video untuk preview hook.'))
   }
-  async function refresh(){const g=++refreshGeneration.current;try{const [ps,h]=await Promise.all([api<Project[]>('/projects'),api<Health>('/health')]);if(g===refreshGeneration.current){setProjects(ps);setHealth(h)}}catch(e){if(g===refreshGeneration.current)setError(String(e))}}
+  async function refresh(){
+    const g=++refreshGeneration.current
+    try{
+      const [ps,h]=await Promise.all([api<Project[]>('/projects'),api<Health>('/health')])
+      if(g!==refreshGeneration.current)return
+      lastPollError.current=''
+      for(const item of ps){
+        const previous=statusHistory.current.get(item.id)
+        if(previous&&['queued','processing','rendering'].includes(previous)&&!busy(item)){
+          const name=item.settings.product
+          if(item.status==='error')notify('error',name+' · '+(item.error||item.message))
+          else if(item.status==='rendered')notify('success',name+' · Render selesai.')
+          else if(item.status==='needs_review')notify('success',name+' · Processing selesai. Subtitle siap direview.')
+        }
+      }
+      statusHistory.current=new Map(ps.map(item=>[item.id,item.status]))
+      setProjects(ps);setHealth(h)
+    }catch(e){
+      if(g===refreshGeneration.current&&String(e)!==lastPollError.current){
+        lastPollError.current=String(e);notify('error','Gagal memuat status Studio. '+String(e))
+      }
+    }
+  }
   useEffect(()=>{void refresh();const t=setInterval(()=>void refresh(),1800);return()=>clearInterval(t)},[])
   useEffect(()=>{
     if(p&&p.revision!==revision&&!dirty){setDraft(p.cues);setRevision(p.revision)}
@@ -227,57 +257,67 @@ function App(){
     video.addEventListener('ended',stop)
     if(!video.paused)start()
     return()=>{cancelAnimationFrame(frame);video.removeEventListener('play',start);video.removeEventListener('pause',stop);video.removeEventListener('ended',stop)}
-  },[p?.id,p?.has_preview,activeOutput?.id,deleting])
+  },[p?.id,p?.has_preview,activeOutput?.id,deletingActive])
   useEffect(()=>{
     if(p){setAsrModel(p.settings.model);setAsrVocabulary(p.settings.vocabulary??'');setAsrScript(p.settings.reference_script??'')}
   },[p?.id,p?.settings.model,p?.settings.vocabulary,p?.settings.reference_script])
-  const replaceProject=(next:Project)=>{setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
+  const replaceProject=(next:Project)=>{statusHistory.current.set(next.id,next.status);setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
   const choose=(id:string|null)=>{
     if((dirty||configDirty||colorDirty||profileChoice)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
-    setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setError('');setNotice('')
+    setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null
   }
   useEffect(()=>{
     const dialog=deleteDialog.current
     if(deleteOpen&&dialog&&!dialog.open)dialog.showModal()
     if(!deleteOpen&&dialog?.open)dialog.close()
   },[deleteOpen])
-  const openDelete=()=>{
-    setDeleteOutputs(false);setDeleteError('');setDeleteOpen(true)
+  const openDelete=(item:Project)=>{
+    if(busy(item)||working||deleting)return
+    setDeleteOutputs(false);setDeleteError('');setDeleteTargetId(item.id)
   }
   const deleteProject=async()=>{
-    if(!p||busy(p)||working||deleting)return
-    const id=p.id
-    setDeleteError('');stopHookPreview()
-    // Release file handles before attempting deletion on Windows.
-    const video=videoRef.current
-    if(video){pendingSeek.current=video.currentTime;video.pause();video.removeAttribute('src');video.load()}
+    if(!deleteTarget||busy(deleteTarget)||working||deleting)return
+    const id=deleteTarget.id
+    const isActive=id===selected
+    const label=deleteTarget.settings.product
+    setDeleteError('')
+    // Only release file handles if deleting the current project. Deleting a
+    // different history row cannot unmount the active player or discard drafts.
+    if(isActive){
+      stopHookPreview()
+      const video=videoRef.current
+      if(video){pendingSeek.current=video.currentTime;video.pause();video.removeAttribute('src');video.load()}
+    }
     flushSync(()=>{setDeleting(true);setWorking(true)})
     try{
       const result=await api<{id:string;deleted:boolean;cleanup_pending:string[]}>('/projects/'+encodeURIComponent(id)+'?delete_outputs='+deleteOutputs,{method:'DELETE'})
       if(!result.deleted)throw new Error('Penghapusan belum dikonfirmasi.')
-      refreshGeneration.current++;overlayRequest.current++
+      refreshGeneration.current++;statusHistory.current.delete(id)
       setProjects(old=>old.filter(x=>x.id!==id))
-      setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);setSelected(null);setColorChoice(null);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setOverlay(null);setOverlayError('');setError('')
+      if(isActive){
+        overlayRequest.current++
+        setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);setSelected(null);setColorChoice(null);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setOverlay(null);setOverlayError('')
+      }
       setDeleteOpen(false)
-      setNotice(deleteOutputs?'Project dan output terkait dihapus.':'Project dihapus. Output final dan thumbnail tetap tersimpan di folder output.')
-      if(result.cleanup_pending.length)setError('Project dihapus, tetapi pembersihan folder belum selesai. Periksa log: '+result.cleanup_pending.join(', '))
+      notify('success',label+' · '+(deleteOutputs?'Project dan output terkait dihapus.':'Project dihapus. Output final dan thumbnail tetap tersimpan di folder output.'))
+      if(result.cleanup_pending.length)notify('warning','Project dihapus, tetapi pembersihan folder belum selesai. Periksa log: '+result.cleanup_pending.join(', '))
       void refresh()
     }catch(e){setDeleteError((e as Error).message)}
     finally{setDeleting(false);setWorking(false)}
   }
   const action=async(fn:()=>Promise<Project>,message?:string)=>{
-    setWorking(true);setError('');setNotice('')
-    try{const next=await fn();refreshGeneration.current++;replaceProject(next);if(message)setNotice(message)}catch(e){setError((e as Error).message)}finally{setWorking(false)}
+    setWorking(true)
+    try{const next=await fn();refreshGeneration.current++;replaceProject(next);if(message)notify('success',message);else if(busy(next))notify('info',next.status==='rendering'||next.stage==='render'?'Rendering masuk antrean.':'Processing masuk antrean.')}catch(e){notify('error',(e as Error).message)}finally{setWorking(false)}
   }
   async function create(file:File,s:Settings){
-    setWorking(true);setError('')
-    try{const form=new FormData();form.append('video',file);form.append('config',JSON.stringify(s));const next=await api<Project>('/projects',{method:'POST',body:form});replaceProject(next);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);setColorChoice(null);setSelected(next.id);setActiveOutput(null)}catch(e){setError((e as Error).message)}finally{setWorking(false)}
+    setWorking(true)
+    try{const form=new FormData();form.append('video',file);form.append('config',JSON.stringify(s));const next=await api<Project>('/projects',{method:'POST',body:form});replaceProject(next);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);setColorChoice(null);setSelected(next.id);setActiveOutput(null);notify('info','Project dibuat. Processing dimulai.')}catch(e){notify('error',(e as Error).message)}finally{setWorking(false)}
   }
-  const edit=(next:Cue[])=>{if(hookPreviewRef.current){videoRef.current?.pause();stopHookPreview()}setDraft(next);setDirty(true);setNotice('')}
+  const edit=(next:Cue[])=>{if(hookPreviewRef.current){videoRef.current?.pause();stopHookPreview()}setDraft(next);setDirty(true)}
   const cueEdit=(i:number,data:Partial<Cue>)=>edit(draft.map((c,j)=>i===j?{...c,...data,words:[]}:c))
   const split=(i:number)=>{
     const c=draft[i],tokens=c.text.trim().split(/\s+/)
-    if(tokens.length<2){setError('Subtitle perlu minimal dua kata untuk split.');return}
+    if(tokens.length<2){notify('warning','Subtitle perlu minimal dua kata untuk split.');return}
     const midpoint=Math.ceil(tokens.length/2),at=c.start+(c.end-c.start)*midpoint/tokens.length
     edit([...draft.slice(0,i),{start:c.start,end:Math.round(at*1000)/1000,text:tokens.slice(0,midpoint).join(' ')},{start:Math.round(at*1000)/1000,end:c.end,text:tokens.slice(midpoint).join(' ')},...draft.slice(i+1)])
   }
@@ -349,26 +389,31 @@ function App(){
       <div className="brand"><div className="brand-mark"><Clapperboard size={24}/></div><div><strong>Affiliate</strong><span>Auto Studio</span></div></div>
       <button className={'new-button '+(!selected?'selected':'')} disabled={working} aria-label="Project baru" onClick={()=>choose(null)}><Plus size={19}/><span>Project baru</span></button>
       <div className="sidebar-heading"><History size={15}/><label>Project history</label><span>{projects.length}</span></div>
-      <div className="project-list">{projects.length===0?<p>Belum ada project.</p>:projects.map(item=><button key={item.id} title={item.settings.product+' · '+item.settings.framework} aria-label={item.settings.product+' · '+item.settings.framework} onClick={()=>choose(item.id)} disabled={working} className={'project-item '+(item.id===selected?'active':'')}><div className="project-icon"><Film size={17}/></div><div><strong>{item.settings.product}</strong><small>{item.settings.framework} · {statusLabels[item.status]}</small></div>{item.status==='rendered'&&<CheckCircle2 size={15} className="success-icon"/>}</button>)}</div>
-      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.4.0'} · Offline-first</small></div>
+      <div className="project-list">{projects.length===0?<p>Belum ada project.</p>:projects.map(item=>
+        <div key={item.id} className={'project-row '+(item.id===selected?'active':'')}>
+          <button title={item.settings.product+' · '+item.settings.framework+' · '+statusLabels[item.status]} aria-label={item.settings.product+' · '+item.settings.framework} onClick={()=>choose(item.id)} disabled={working} className={'project-item '+(item.id===selected?'active':'')}>
+            <div className="project-icon"><Film size={17}/></div><div><strong>{item.settings.product}</strong><small>{item.settings.framework} · {statusLabels[item.status]}</small></div>
+            {item.status==='rendered'&&<CheckCircle2 size={14} className="success-icon"/>}
+          </button>
+          <button type="button" className="project-trash icon-btn" title={busy(item)?'Project sedang diproses':'Hapus '+item.settings.product} aria-label={'Hapus project '+item.settings.product} disabled={working||busy(item)||deleting} onClick={()=>openDelete(item)}><Trash2 size={15}/></button>
+        </div>)}</div>
+      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.4.1'} · Offline-first</small></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten. Studio akan mengurus editing.'}</p></div><div className="header-right">{p?<><Badge p={p}/><button className="delete-trigger" disabled={isBusy||working} title={isBusy?'Project sedang diproses':'Hapus project'} onClick={openDelete}><Trash2 size={16}/> Hapus project</button></>:<span className="local-tag"><HardDrive size={15}/> Local processing</span>}</div></header>
-      {error&&<div className="notice danger global-notice"><AlertTriangle size={19}/><span>{error}</span><button className="icon-btn" onClick={()=>setError('')}><X size={17}/></button></div>}
-      {notice&&<div className="notice success global-notice"><CheckCircle2 size={19}/><span>{notice}</span><button className="icon-btn" onClick={()=>setNotice('')}><X size={17}/></button></div>}
+      <header className="topbar"><div><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten. Studio akan mengurus editing.'}</p></div><div className="header-right">{p?<Badge p={p}/>:<span className="local-tag"><HardDrive size={15}/> Local processing</span>}<AppearanceToolbar value={appearance} onChange={setAppearance}/></div></header>
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
-        <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{p?.settings.product}</p></div></div>
+        <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{deleteTarget?.settings.product}</p></div></div>
         <p>Video sumber, preview, subtitle, dan data project akan dihapus permanen dari Studio.</p>
-        <label className="delete-option"><input type="checkbox" checked={deleteOutputs} disabled={deleting||!p?.outputs.length} onChange={e=>setDeleteOutputs(e.target.checked)}/><span><strong>Hapus juga hasil render dan thumbnail</strong><small>{p?.outputs.length??0} output tercatat. Jika tidak dicentang, file tetap tersimpan di folder output.</small></span></label>
+        <label className="delete-option"><input type="checkbox" checked={deleteOutputs} disabled={deleting||!deleteTarget?.outputs.length} onChange={e=>setDeleteOutputs(e.target.checked)}/><span><strong>Hapus juga hasil render dan thumbnail</strong><small>{deleteTarget?.outputs.length??0} output tercatat. Jika tidak dicentang, file tetap tersimpan di folder output.</small></span></label>
         {deleteError&&<div role="alert" className="notice danger"><AlertTriangle size={18}/><span>{deleteError}</span></div>}
-        {p&&busy(p)&&<p className="delete-warning">Project sedang diproses. Tunggu hingga selesai.</p>}
-        <div className="delete-actions"><button className="secondary" autoFocus disabled={deleting} onClick={()=>setDeleteOpen(false)}>Batal</button><button className="delete-confirm" disabled={deleting||working||!p||busy(p)} onClick={()=>void deleteProject()}>{deleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {deleting?'Menghapus…':'Hapus permanen'}</button></div>
+        {deleteTarget&&busy(deleteTarget)&&<p className="delete-warning">Project sedang diproses. Tunggu hingga selesai.</p>}
+        <div className="delete-actions"><button className="secondary" autoFocus disabled={deleting} onClick={()=>setDeleteOpen(false)}>Batal</button><button className="delete-confirm" disabled={deleting||working||!deleteTarget||busy(deleteTarget)} onClick={()=>void deleteProject()}>{deleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {deleting?'Menghapus…':'Hapus permanen'}</button></div>
       </dialog>
       {!p?<div className="new-project-scroll"><NewProject health={health} onCreate={create} working={working}/></div>:<>
         <div className="steps">{stages.map(({label,icon:Icon},i)=><div key={label} className={'step '+(stageIndex>=i?'current':'')+(stageIndex>i?' complete':'')}><div className="step-icon">{stageIndex>i?<Check size={15}/>:<Icon size={17}/>}</div><span>{label}</span>{i!==3&&<div className="step-line"/>}</div>)}</div>
         {isBusy&&<section className="panel progress-card"><div className="progress-head"><div className="working-icon"><LoaderCircle className="spin" size={25}/></div><div><h2>{p.message}</h2><p>Proses berlangsung di laptop. Biarkan server tetap berjalan.</p></div><strong>{p.progress}%</strong></div><div className="progress-track"><div style={{width:p.progress+'%'}}/></div></section>}
         {p.error&&<div className="notice danger"><AlertTriangle size={19}/><div><strong>Proses mengalami kendala</strong><p>{p.message}</p>{['prepare','transcribe'].includes(p.stage)&&!p.cues.length&&<button className="secondary" disabled={working} onClick={()=>action(()=>api('/projects/'+p.id+'/retry',{method:'POST'}))}><RotateCcw size={15}/> Coba lagi</button>}</div></div>}
-        {p.has_preview&&!deleting&&<div className="editor-grid">
+        {p.has_preview&&!deletingActive&&<div className="editor-grid">
           <div className="preview-column">
             <section className="panel preview-panel">
               <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={!coverPicture} onClick={showCover} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
@@ -417,7 +462,7 @@ function App(){
               <div className="cue-list">
                 {draft.length===0&&<div className="empty-state"><Captions size={33}/><strong>{isBusy?'Menyiapkan subtitle…':'Belum ada subtitle'}</strong><p>{isBusy?'Subtitle muncul setelah transkripsi.':'Impor SRT atau tambah cue jika diperlukan.'}</p></div>}
                 {draft.map((cue,i)=><div className={'cue '+(currentCue===cue?'playing ':'')+(!dirty&&chosenHook?.cue_index===i?'hook-marked':'')} key={i}><button className="cue-play" title="Seek ke cue" onClick={()=>seek(cue.start)}><Play size={14}/><span>{i+1}</span></button><div className="cue-content"><div className="timing"><label>Start <input aria-label={'Start cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.start} onChange={e=>cueEdit(i,{start:Number(e.target.value)})}/></label><span>→</span><label>End <input aria-label={'End cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.end} onChange={e=>cueEdit(i,{end:Number(e.target.value)})}/></label><small>{cue.words?.length?'Word aligned':'Estimated timing'}</small></div><textarea aria-label={'Text cue '+(i+1)} disabled={isBusy||working||configDirty} value={cue.text} rows={2} onChange={e=>cueEdit(i,{text:e.target.value})}/></div><div className="cue-tools">{eligibleHooks.has(i)&&<button className={'icon-btn hook-mark '+(!dirty&&chosenHook?.cue_index===i?'active':'')} aria-label={'Tandai cue '+(i+1)+' sebagai hook'} title={chosenHook?.cue_index===i?'Hook terpilih':'Tandai sebagai opening hook'} aria-pressed={!dirty&&chosenHook?.cue_index===i} disabled={hookDisabled} onClick={()=>chooseHook(i)}><Clapperboard size={16}/></button>}<button className="icon-btn" title="Split subtitle" disabled={isBusy||working||configDirty} onClick={()=>split(i)}><Scissors size={16}/></button><button className="icon-btn" title="Merge dengan cue berikutnya" disabled={isBusy||working||configDirty||i===draft.length-1} onClick={()=>merge(i)}><Merge size={16}/></button><button className="icon-btn" title="Hapus cue" disabled={isBusy||working||configDirty} onClick={()=>edit(draft.filter((_,j)=>i!==j))}><X size={16}/></button></div></div>)}
-                <button className="text-btn add-cue" disabled={isBusy||working||configDirty} onClick={()=>{const start=draft.at(-1)?.end??0,end=Math.min(p.duration??0,start+1.5);if(end<=start){setError('Tidak ada ruang timestamp setelah cue terakhir.');return}edit([...draft,{start,end,text:'Subtitle baru'}])}}><Plus size={16}/> Tambah cue</button>
+                <button className="text-btn add-cue" disabled={isBusy||working||configDirty} onClick={()=>{const start=draft.at(-1)?.end??0,end=Math.min(p.duration??0,start+1.5);if(end<=start){notify('warning','Tidak ada ruang timestamp setelah cue terakhir.');return}edit([...draft,{start,end,text:'Subtitle baru'}])}}><Plus size={16}/> Tambah cue</button>
               </div>
               <small>{dirty?'Simpan perubahan untuk membatalkan approval lama.':'Perubahan teks/timestamp memakai estimasi timing kata.'} · {p.subtitle_source==='imported'?'SRT impor':p.subtitle_source==='whisper'?'Whisper lokal':'Manual'}</small>
             </section>
@@ -468,11 +513,11 @@ function App(){
             </div>
             <div className="workspace-pane" hidden={tab!=='exports'}>
             {!p.outputs.length&&<section className="panel empty-state"><Film size={33}/><strong>Belum ada output</strong><p>Approve subtitle dan render final untuk menyimpan video dan thumbnail.</p></section>}
-            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>{o.video_filename??'final.mp4'} · Subtitle rev {o.revision}{o.duration?' · '+time(o.duration):''}</small>{o.opening_hook?.action==='cold_copy'&&<small>Cold Copy · +{o.opening_hook.added_seconds.toFixed(2)} detik</small>}{o.smart_color&&<small>Color · {o.smart_color.locked?'Warm (prepared)':COLOR_LABELS[o.smart_color.effective]}</small>}{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download={o.cover_filename??'cover.jpg'}>Download thumbnail</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}</div><button className="icon-btn" title="Preview hasil" onClick={()=>{setCanvasMode('video');stopHookPreview();setActiveOutput(o)}}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});setNotice('Folder dibuka.')}catch(e){setError((e as Error).message)}}}><FolderOpen size={18}/></button></div>)}</section>}
+            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>{o.video_filename??'final.mp4'} · Subtitle rev {o.revision}{o.duration?' · '+time(o.duration):''}</small>{o.opening_hook?.action==='cold_copy'&&<small>Cold Copy · +{o.opening_hook.added_seconds.toFixed(2)} detik</small>}{o.smart_color&&<small>Color · {o.smart_color.locked?'Warm (prepared)':COLOR_LABELS[o.smart_color.effective]}</small>}{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download={o.cover_filename??'cover.jpg'}>Download thumbnail</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}</div><button className="icon-btn" title="Preview hasil" onClick={()=>{setCanvasMode('video');stopHookPreview();setActiveOutput(o)}}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});notify('success','Folder dibuka.')}catch(e){notify('error',(e as Error).message)}}}><FolderOpen size={18}/></button></div>)}</section>}
             </div>
           </div>
         </div>}
-        {p.has_preview&&!deleting&&<footer className="workspace-footer">
+        {p.has_preview&&!deletingActive&&<footer className="workspace-footer">
           <div className="footer-status"><strong>{dirty?'Subtitle belum disimpan':configDirty?'Editing belum disimpan':colorDirty?'Warna belum diterapkan':profileChoice?'Profil belum diterapkan':approved?'Subtitle approved':'Review diperlukan'}</strong><small>{p.settings.framework} · {p.settings.product}</small></div>
           <button className="secondary" disabled={!dirty||working||isBusy||configDirty} onClick={save}>Simpan subtitle</button>
           <button className="secondary" disabled={dirty||configDirty||working||isBusy||!draft.length||!!approved} onClick={()=>action(()=>api('/projects/'+p.id+'/approve',payload({revision})),'Subtitle disetujui.')}><Check size={16}/> {approved?'Disetujui':'Approve'}</button>
@@ -482,4 +527,4 @@ function App(){
     </main>
   </div>
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(<ToastProvider><App/></ToastProvider>)

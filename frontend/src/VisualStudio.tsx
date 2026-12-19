@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {useToast} from './Toast'
 import {SmartThumbnail,loadFonts,type FontItem} from './SmartThumbnail'
 import type {OverlayData} from './SubtitleOverlay'
 type Kind='cover'|'subtitle'
@@ -22,6 +23,7 @@ function uploadForm(file:File){const data=new FormData();data.append('file',file
 
 export function VisualStudio({id,revision,disabled,active,onCoverPicture,onShowCover,onShowVideo,onRefresh,onApplied}:{id:string;revision:number;disabled:boolean;active:boolean;onCoverPicture:(picture:string)=>void;onShowCover:()=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void}){
  const base='/projects/'+id+'/visuals'
+ const notify=useToast()
  const [kind,setKind]=useState<Kind>('cover')
  const [customFonts,setCustomFonts]=useState<FontItem[]>([])
  useEffect(()=>{void loadFonts().then(setCustomFonts).catch(()=>{})},[])
@@ -30,7 +32,6 @@ export function VisualStudio({id,revision,disabled,active,onCoverPicture,onShowC
  const [selected,setSelected]=useState('')
  const [fontChoice,setFontChoice]=useState('')
  const [error,setError]=useState('')
- const [message,setMessage]=useState('')
  const [working,setWorking]=useState(false)
  const mounted=useRef(true)
  useEffect(()=>{mounted.current=true;let alive=true
@@ -40,32 +41,32 @@ export function VisualStudio({id,revision,disabled,active,onCoverPicture,onShowC
    setCatalog({...s,templates});setApplied(v.subtitle)
    const active=templates.find(t=>sameStyle(t.config,v.subtitle))??templates.find(t=>sameStyle(t.config,v.subtitle,true))
    setSelected(active?.id??'');setFontChoice(active&&v.subtitle&&v.subtitle.font!==active.config.font?String(v.subtitle.font):'')
-  }).catch(e=>alive&&setError(String(e)))
+  }).catch(e=>{if(alive){setError(String(e));notify('error',String(e))}})
   return()=>{alive=false;mounted.current=false}
  },[id,revision])
- const run=async(fn:()=>Promise<void>)=>{setWorking(true);setError('');setMessage('');try{await fn()}catch(e){if(mounted.current)setError((e as Error).message)}finally{if(mounted.current)setWorking(false)}}
+ const run=async(fn:()=>Promise<void>)=>{setWorking(true);setError('');try{await fn()}catch(e){if(mounted.current)notify('error',(e as Error).message)}finally{if(mounted.current)setWorking(false)}}
  const chosen=catalog?.templates.find(t=>t.id===selected)
  const draft:Config|null=chosen?{...chosen.config,...(fontChoice?{font:fontChoice}:{})}:null
  const changed=draft&&!sameStyle(draft,applied)
  const appliedTemplate=catalog?.templates.find(t=>sameStyle(t.config,applied,true))
  const blocked=disabled||working
- const selectTemplate=(t:Template)=>{setSelected(t.id);setFontChoice('');setMessage('');setError('')}
+ const selectTemplate=(t:Template)=>{setSelected(t.id);setFontChoice('');setError('')}
  const apply=()=>{if(!draft)return;void run(async()=>{
   const result=await request<{visual_revision:number;subtitle_overlay:OverlayData}>(base+'/subtitle','PUT',{config:draft})
   if(!mounted.current)return
   setApplied(draft);onApplied(result,result.subtitle_overlay)
-  setMessage('Konfigurasi diterapkan. Approval subtitle tetap sama.')
+  notify('success','Konfigurasi diterapkan. Approval subtitle tetap sama.')
  })}
  const uploadFont=(file:File)=>void run(async()=>{
   const r=await fetch('/api/fonts',{method:'POST',body:uploadForm(file)})
   if(!r.ok){const data=await r.json().catch(()=>({detail:r.statusText}));throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail))}
   const items=await loadFonts()
   if(!mounted.current)return
-  setCustomFonts(items);setMessage('Font berhasil ditambahkan.')
+  setCustomFonts(items);notify('success','Font berhasil ditambahkan.')
  })
  return <section className="panel visual-studio">
   <div className="section-heading slim"><div><h2>Design</h2><p>Thumbnail & subtitle</p></div></div>
-  <div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={working} onClick={()=>{setKind(k);if(k==='subtitle')onShowVideo();setError('');setMessage('')}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>
+  <div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={working} onClick={()=>{setKind(k);if(k==='subtitle')onShowVideo();setError('')}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>
   {disabled&&<small>Simpan review / editing settings dan tunggu proses selesai terlebih dahulu.</small>}
   <div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={blocked||kind!=='cover'||!active} onCoverPicture={onCoverPicture} onShowCover={onShowCover} onRefresh={onRefresh} fonts={customFonts} onFonts={setCustomFonts}/></div>
   {kind==='subtitle'&&(catalog?<div className="simple-subtitle">
@@ -85,7 +86,7 @@ export function VisualStudio({id,revision,disabled,active,onCoverPicture,onShowC
    </div>
    <details className="simple-options">
     <summary>Font kustom (opsional)</summary>
-    <label className="field">Font subtitle<select aria-label="Font subtitle" disabled={blocked||!chosen} value={fontChoice} onChange={e=>{setFontChoice(e.target.value);setMessage('')}}>
+    <label className="field">Font subtitle<select aria-label="Font subtitle" disabled={blocked||!chosen} value={fontChoice} onChange={e=>{setFontChoice(e.target.value)}}>
      <option value="">Font bawaan template</option>
      {fontChoice&&!customFonts.some(f=>f.family===fontChoice)&&<option value={fontChoice}>{fontChoice}</option>}
      {customFonts.map(f=><option key={f.family}>{f.family}</option>)}
@@ -94,6 +95,6 @@ export function VisualStudio({id,revision,disabled,active,onCoverPicture,onShowC
    </details>
    <small>Apply Template mengubah subtitle pada video penuh tanpa mengulang transkripsi atau render.</small>
   </div>:<small>{error||'Memuat template subtitle…'}</small>)}
-  {kind==='subtitle'&&<>{working&&<small role="status">Memproses…</small>}{message&&<small role="status">{message}</small>}{error&&<div className="notice danger" role="alert">{error}</div>}</>}
+  {kind==='subtitle'&&<>{working&&<small role="status">Memproses…</small>}</>}
  </section>
 }
