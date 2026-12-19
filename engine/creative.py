@@ -239,9 +239,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
            music:Path|None, progress) -> Path:
     from .visual_direction import plan
+    from .smart_audio import filter_graph, state as audio_state
+    from .smart_color import state as color_state
     if progress and settings.get("motion") and settings.get("auto_zoom"):
         progress(0.,"Menganalisis Contextual Zoom 2.0")
     direction = {**direction, "zoom_engine":"contextual-v2", "zoom_events":plan(prepared,direction,total,settings)}
+    direction["smart_color"]=color_state(settings)
+    direction["smart_audio"]=audio_state(settings,total,music is not None)
     out.mkdir(parents=True,exist_ok=True)
     write_json(out/"creative_direction.json",direction)
     (out/"reviewed.srt").write_text(srt_text(direction["captions"]),encoding="utf-8")
@@ -275,15 +279,16 @@ def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
             "[hv][ha][ov][oa]concat=n=2:v=1:a=1[tv][ta]",
         ]
         video="[tv]"; audio="[ta]"
-    if music:
+    music_index=None
+    if music and direction["smart_audio"]["music_active"]:
         args += ["-stream_loop","-1","-i",str(music.resolve())]
-        graph += [f"[{inputs}:a:0]volume={settings['music_volume']/100:.4f}[bg]",
-                  f"{audio}[bg]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]"]
-        audio="[a]"
+        music_index=inputs
+    audio_filters,audio,_=filter_graph(audio,music_index,settings,total)
+    graph.extend(audio_filters)
     graph += [video+",".join(vf)+"[v]"]
     # Filter complex uses the actual composed time axis. Subtitle and zoom
     # run after concat, and background music is continuous across the join.
-    args += ["-filter_complex",";".join(graph),"-map","[v]","-map",audio.strip("[]") if audio=="[0:a:0]" else audio,
+    args += ["-filter_complex",";".join(graph),"-map","[v]","-map",audio,
              "-t",f"{total:.6f}",*encode_video(),"final.tmp.mp4"]
     run_ffmpeg(args,out,total,progress,"Rendering final")
     (out/"final.tmp.mp4").replace(out/"final.mp4")
@@ -303,5 +308,7 @@ def video_filters(direction,settings):
             events=[{**e,"zoom":e["fallback_zoom"],"anchor_x":.5,"anchor_y":.5}
                     for e in schedule(direction,total)]
         vf.extend(zoom_filter(events))
+    from .smart_color import video_filters as color_filters
+    vf.extend(color_filters(settings))
     vf.append("ass=motion.ass")
     return vf

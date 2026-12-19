@@ -15,6 +15,8 @@ from engine.video import binary, duration, prepare
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
+from engine.smart_color import ColorTreatment, state as color_state
+from engine.smart_audio import state as audio_state
 from engine.visual_templates import TemplateStore, CoverStyle, SubtitleStyle
 from engine.thumbnail import hook_for, extract_hook, generate, rank_frames, compose
 from PIL import Image
@@ -51,6 +53,7 @@ class RenderConfig(BaseModel):
     auto_zoom: bool=True
     music: str|None=None
     music_volume: int=Field(default=10,ge=0,le=30)
+    noise_reduction: bool=False
 
 class Settings(RenderConfig):
     product: str=Field(min_length=1,max_length=100)
@@ -62,7 +65,8 @@ class Settings(RenderConfig):
     silence_db: int=Field(default=-35,ge=-65,le=-15)
     silence_min: float=Field(default=.55,ge=.2,le=3)
     normalize_audio: bool=True
-    warm_grade: bool=True
+    warm_grade: bool=False  # explicit True remains supported for legacy clients
+    color_treatment: ColorTreatment="natural"
     model: ModelName="base"
     vocabulary: str=Field(default="",max_length=300)
     reference_script: str=Field(default="",max_length=12000)
@@ -80,6 +84,10 @@ class Review(BaseModel):
 class OpeningHook(BaseModel):
     revision: int=Field(ge=0)
     cue_index: int|None=Field(ge=0,strict=True)
+
+class RenderColor(BaseModel):
+    revision: int=Field(ge=0)
+    color_treatment: ColorTreatment
 
 class Approval(BaseModel):
     revision: int=Field(ge=0)
@@ -147,6 +155,8 @@ def public(p:dict)->dict:
         pass
     d["has_original_srt"]=(folder(p["id"])/"original.srt").is_file()
     d["cover_hook"]=hook_for(p)
+    if d["has_preview"]:
+        d["smart_color"]=color_state(p["settings"])
     if d["has_preview"] and p.get("duration"):
         d["opening_hook"]=hook_state(p)
     d["has_reviewed_srt"]=(folder(p["id"])/"reviewed.srt").is_file()
@@ -299,7 +309,8 @@ def render_job(pid):
         hook=selected_hook(p)
         direction,total=compose_direction(direction,hook,p["duration"])
         write_json(out/"render_settings.json",{"settings":s,"revision":p["revision"],"approved_revision":p["approved_revision"],
-                   "opening_hook":direction["opening_hook"],"prepared_duration":p["duration"],"timeline_duration":total})
+                   "opening_hook":direction["opening_hook"],"prepared_duration":p["duration"],"timeline_duration":total,
+                   "smart_color":color_state(s),"smart_audio":audio_state(s,total,music is not None)})
         cover_error=None
         try:
             if not s.get("smart_thumbnail") and not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
@@ -326,7 +337,7 @@ def render_job(pid):
             raise RuntimeError("Hasil render tidak ditemukan.")
         with LOCK:
             p=get(pid)
-            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"created_at":now(),"revision":p["revision"],"has_cover":(out/"cover.jpg").is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"]})
+            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"created_at":now(),"revision":p["revision"],"has_cover":(out/"cover.jpg").is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"],"smart_color":color_state(s)})
             p.update(status="rendered",stage="done",progress=100,message="Video final selesai"+("; cover gagal: "+cover_error if cover_error else ""),error=None)
             put(p)
     except Exception as exc:
@@ -344,12 +355,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.3.3 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.3.4 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.3.3",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.3.4",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -381,7 +392,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.3.3"}
+            "output_dir":str(OUTPUT),"version":"0.3.4"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -576,7 +587,20 @@ def approve(pid:str,body:Approval):
 def render_config(pid:str,body:RenderConfig):
     with LOCK:
         p=get(pid); ensure_idle(p); resolve_music(body.music)
-        p["settings"].update(body.model_dump()); return public(put(p))
+        changes=body.model_dump()
+        if "noise_reduction" not in body.model_fields_set:changes.pop("noise_reduction",None)
+        p["settings"].update(changes); return public(put(p))
+
+@app.put("/api/projects/{pid}/render-color")
+def render_color(pid:str,body:RenderColor):
+    with LOCK:
+        p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
+        if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
+            raise HTTPException(409,"Video belum diproses.")
+        if color_state(p["settings"])["locked"] and body.color_treatment!="natural":
+            raise HTTPException(409,"Warm grade sudah diterapkan pada prepared video lama. Buat project baru dari video asli untuk mengganti treatment.")
+        p["settings"]["color_treatment"]=body.color_treatment
+        return public(put(p))
 
 @app.post("/api/projects/{pid}/render",status_code=202)
 def start_render(pid:str,body:Approval):
