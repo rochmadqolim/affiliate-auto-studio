@@ -861,3 +861,26 @@ fastapi.exceptions.HTTPException: 422: OCR tidak menemukan teks. Gunakan editor 
 2026-12-19 22:23:25 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=d1d4c50da2e944f6b90bd057eff040af elapsed_ms=53.1 backend_cpu_ms=46.9 backend_rss_mib=99.0
 2026-12-19 22:23:25 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=79.1
 2026-12-19 22:58:41 [INFO] system event=shutdown
+2026-12-19 22:59:34 [INFO] system event=start version=0.3.2 logical_cpus=12
+2026-12-19 23:00:39 [INFO] api method=POST path=/api/projects status=201 elapsed_ms=281.8
+2026-12-19 23:00:39 [INFO] stage=preprocess project=085cfb7cd4714dd9934fd8223d244a8b job=ce0735a958654b8e922b210e7b3382c8 event=start
+2026-12-19 23:01:31 [INFO] stage=subtitle_overlay project=085cfb7cd4714dd9934fd8223d244a8b job=c00a02bbdd254e72b48ecad33d378a9a event=start
+2026-12-19 23:01:31 [INFO] stage=subtitle_overlay project=085cfb7cd4714dd9934fd8223d244a8b job=c00a02bbdd254e72b48ecad33d378a9a elapsed_ms=14.8 backend_cpu_ms=31.2 backend_rss_mib=104.8
+2026-12-19 23:01:31 [INFO] stage=preprocess project=085cfb7cd4714dd9934fd8223d244a8b job=ce0735a958654b8e922b210e7b3382c8 elapsed_ms=52439.2 backend_cpu_ms=4093.8 backend_rss_mib=97.4
+2026-12-19 23:01:31 [INFO] api method=GET path=/api/projects/085cfb7cd4714dd9934fd8223d244a8b/smart status=200 elapsed_ms=221.8
+2026-12-19 23:01:31 [INFO] api method=GET path=/api/projects/085cfb7cd4714dd9934fd8223d244a8b/visuals/subtitle-overlay status=200 elapsed_ms=226.9
+2026-12-19 23:01:31 [INFO] api method=GET path=/api/projects/085cfb7cd4714dd9934fd8223d244a8b/visuals status=200 elapsed_ms=218.8
+2026-12-19 23:01:31 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=217.8
+2026-12-19 23:01:31 [INFO] api method=GET path=/api/templates/subtitle status=200 elapsed_ms=14.9
+2026-12-19 23:01:31 [INFO] api method=GET path=/api/projects/085cfb7cd4714dd9934fd8223d244a8b/preview status=206 elapsed_ms=233.0
+2026-12-19 23:01:31 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=6.8
+2026-12-19 23:01:32 [INFO] prepared project=085cfb7cd4714dd9934fd8223d244a8b duration_s=25.100 bytes=11219161
+2026-12-19 23:01:32 [INFO] stage=transcription project=085cfb7cd4714dd9934fd8223d244a8b job=a621128f303f47c39ac16c1df20ad01b event=start
+2026-12-19 23:01:47 [INFO] stage=transcription project=085cfb7cd4714dd9934fd8223d244a8b job=a621128f303f47c39ac16c1df20ad01b elapsed_ms=14719.3 backend_cpu_ms=41171.9 backend_rss_mib=144.7
+2026-12-19 23:01:47 [INFO] transcription project=085cfb7cd4714dd9934fd8223d244a8b model=base cues=15
+2026-12-19 23:01:47 [INFO] api method=GET path=/api/templates/subtitle status=200 elapsed_ms=4.6
+2026-12-19 23:01:47 [INFO] api method=GET path=/api/projects/085cfb7cd4714dd9934fd8223d244a8b/visuals status=200 elapsed_ms=15.5
+2026-12-19 23:01:47 [INFO] stage=subtitle_overlay project=085cfb7cd4714dd9934fd8223d244a8b job=1739e687ab034212a0f5c4760330b575 event=start
+2026-12-19 23:01:48 [INFO] stage=subtitle_overlay project=085cfb7cd4714dd9934fd8223d244a8b job=1739e687ab034212a0f5c4760330b575 elapsed_ms=260.5 backend_cpu_ms=250.0 backend_rss_mib=146.2
+2026-12-19 23:01:48 [INFO] api method=GET path=/api/projects/085cfb7cd4714dd9934fd8223d244a8b/visuals/subtitle-overlay status=200 elapsed_ms=290.8
+2026-12-19 23:01:48 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=5.5

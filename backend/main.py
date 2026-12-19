@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 from engine.video import binary, duration, prepare
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
+from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
 from engine.visual_templates import TemplateStore, CoverStyle, SubtitleStyle
 from engine.thumbnail import hook_for, extract_hook, generate, rank_frames, compose
 from PIL import Image
@@ -75,6 +76,10 @@ class Cue(BaseModel):
 class Review(BaseModel):
     revision: int=Field(ge=0)
     cues: list[Cue]=Field(max_length=10000)
+
+class OpeningHook(BaseModel):
+    revision: int=Field(ge=0)
+    cue_index: int|None=Field(ge=0,strict=True)
 
 class Approval(BaseModel):
     revision: int=Field(ge=0)
@@ -142,6 +147,8 @@ def public(p:dict)->dict:
         pass
     d["has_original_srt"]=(folder(p["id"])/"original.srt").is_file()
     d["cover_hook"]=hook_for(p)
+    if d["has_preview"] and p.get("duration"):
+        d["opening_hook"]=hook_state(p)
     d["has_reviewed_srt"]=(folder(p["id"])/"reviewed.srt").is_file()
     return d
 
@@ -233,7 +240,7 @@ def process_job(pid):
         cues=transcribe_prepared(pid,prepared,total,p["settings"],55,45)
         with LOCK:
             p=get(pid)
-            p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,subtitle_source="whisper",
+            p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="whisper",
                      status="needs_review",stage="review",progress=100,message="Review subtitle sebelum render",error=None)
             save_review_files(p,original=True)
             put(p)
@@ -268,7 +275,7 @@ def retranscribe_job(pid,settings,previous_status,previous_stage):
             p=get(pid)
             backup_transcript(p)
             p["settings"].update(model=settings["model"],vocabulary=settings.get("vocabulary",""),reference_script=settings.get("reference_script",""))
-            p.update(cues=cues,duration=total,revision=p["revision"]+1,approved_revision=None,
+            p.update(cues=cues,duration=total,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,
                      subtitle_source="whisper",status="needs_review",stage="review",progress=100,
                      message="Transkripsi ulang selesai. Review dan approve versi baru.",error=None)
             save_review_files(p,original=True)
@@ -289,7 +296,10 @@ def render_job(pid):
         cues=copy.deepcopy(p["cues"])
         s=p["settings"]
         direction=analyze(cues,s["product"],s["problem"],s["framework"],s["style"],p["duration"])
-        write_json(out/"render_settings.json",{"settings":s,"revision":p["revision"],"approved_revision":p["approved_revision"]})
+        hook=selected_hook(p)
+        direction,total=compose_direction(direction,hook,p["duration"])
+        write_json(out/"render_settings.json",{"settings":s,"revision":p["revision"],"approved_revision":p["approved_revision"],
+                   "opening_hook":direction["opening_hook"],"prepared_duration":p["duration"],"timeline_duration":total})
         cover_error=None
         try:
             if not s.get("smart_thumbnail") and not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
@@ -310,13 +320,13 @@ def render_job(pid):
             cover_error=str(exc)
             (out/"cover-error.txt").write_text(cover_error,encoding="utf-8")
         with measured("final_render",pid):
-            final=render(folder(pid)/"prepared.mp4",out,direction,s,p["duration"],music,progress(pid,5,95))
-        LOG.info("render output project=%s bytes=%s duration_s=%.3f",pid,final.stat().st_size,p["duration"])
+            final=render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95))
+        LOG.info("render output project=%s bytes=%s duration_s=%.3f",pid,final.stat().st_size,total)
         if not final.exists() or final.stat().st_size==0:
             raise RuntimeError("Hasil render tidak ditemukan.")
         with LOCK:
             p=get(pid)
-            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"created_at":now(),"revision":p["revision"],"has_cover":(out/"cover.jpg").is_file(),"cover_error":cover_error})
+            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"created_at":now(),"revision":p["revision"],"has_cover":(out/"cover.jpg").is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"]})
             p.update(status="rendered",stage="done",progress=100,message="Video final selesai"+("; cover gagal: "+cover_error if cover_error else ""),error=None)
             put(p)
     except Exception as exc:
@@ -334,12 +344,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.3.2 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.3.3 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.3.2",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.3.3",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -371,7 +381,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.3.2"}
+            "output_dir":str(OUTPUT),"version":"0.3.3"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -519,7 +529,7 @@ def review(pid:str,body:Review):
         except ValueError as exc:
             raise HTTPException(422,str(exc))
         if cues!=p["cues"]:
-            p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,
+            p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,
                      status="needs_review",stage="review",error=None,message="Subtitle disimpan. Approval diperlukan.")
             save_review_files(p)
             put(p)
@@ -537,10 +547,21 @@ def import_srt(pid:str,body:ImportSRT):
             raise HTTPException(422,str(exc))
         if not cues:
             raise HTTPException(422,"SRT kosong.")
-        p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,subtitle_source="imported",
+        p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="imported",
                  status="needs_review",stage="review",error=None,progress=100,message="SRT diimpor. Approval diperlukan.")
         save_review_files(p,original=True); put(p)
         return public(p)
+
+@app.put("/api/projects/{pid}/opening-hook")
+def opening_hook(pid:str,body:OpeningHook):
+    with LOCK:
+        p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
+        if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
+            raise HTTPException(409,"Video belum diproses.")
+        if body.cue_index is not None and not describe_hook(p["cues"],body.cue_index,p["duration"]):
+            raise HTTPException(422,"Pilih subtitle dalam durasi 0.55–12 detik yang valid.")
+        p["opening_hook_choice"]={"revision":body.revision,"cue_index":body.cue_index} if body.cue_index is not None else None
+        return public(put(p))
 
 @app.post("/api/projects/{pid}/approve")
 def approve(pid:str,body:Approval):

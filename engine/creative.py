@@ -238,6 +238,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
            music:Path|None, progress) -> Path:
+    from .visual_direction import plan
+    if progress and settings.get("motion") and settings.get("auto_zoom"):
+        progress(0.,"Menganalisis Contextual Zoom 2.0")
+    direction = {**direction, "zoom_engine":"contextual-v2", "zoom_events":plan(prepared,direction,total,settings)}
     out.mkdir(parents=True,exist_ok=True)
     write_json(out/"creative_direction.json",direction)
     (out/"reviewed.srt").write_text(srt_text(direction["captions"]),encoding="utf-8")
@@ -251,29 +255,53 @@ def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
         shutil.copy2(fonts_dir()/custom["file"],out/"fonts"/custom["file"])
         vf[-1]+=":fontsdir=fonts"
     args=["-i",str(prepared.resolve())]
+    hook=direction.get("opening_hook",{})
+    graph=[]
+    audio="[0:a:0]"
+    video="[0:v:0]"
+    inputs=1
+    if hook.get("action")=="cold_copy":
+        # Independent inputs avoid buffering an entire earlier sequence in
+        # split/asplit when the selected hook is far into the source.
+        args+=["-i",str(prepared.resolve())]
+        inputs+=1
+        a,b=hook["start_frame"],hook["end_frame"]
+        samples=(b-a)*1600  # exactly 48000/30 samples per video frame
+        graph += [
+            f"[0:v:0]fps=30:start_time=0,trim=start_frame={a}:end_frame={b},setpts=N/(30*TB)[hv]",
+            f"[0:a:0]aresample=48000:async=1:first_pts=0,atrim=start_sample={a*1600}:end_sample={b*1600},asetpts=N/SR/TB,apad=whole_len={samples},atrim=end_sample={samples}[ha]",
+            "[1:v:0]fps=30:start_time=0,setpts=N/(30*TB)[ov]",
+            "[1:a:0]aresample=48000:async=1:first_pts=0,asetpts=N/SR/TB[oa]",
+            "[hv][ha][ov][oa]concat=n=2:v=1:a=1[tv][ta]",
+        ]
+        video="[tv]"; audio="[ta]"
     if music:
-        args += ["-stream_loop","-1","-i",str(music.resolve()),"-filter_complex",
-                 f"[1:a:0]volume={settings['music_volume']/100:.4f}[bg];[0:a:0][bg]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
-                 "-map","0:v:0","-map","[a]"]
-    else:
-        args += ["-map","0:v:0","-map","0:a:0"]
-    args += ["-vf",",".join(vf),"-t",f"{total:.6f}",*encode_video(),"final.tmp.mp4"]
+        args += ["-stream_loop","-1","-i",str(music.resolve())]
+        graph += [f"[{inputs}:a:0]volume={settings['music_volume']/100:.4f}[bg]",
+                  f"{audio}[bg]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]"]
+        audio="[a]"
+    graph += [video+",".join(vf)+"[v]"]
+    # Filter complex uses the actual composed time axis. Subtitle and zoom
+    # run after concat, and background music is continuous across the join.
+    args += ["-filter_complex",";".join(graph),"-map","[v]","-map",audio.strip("[]") if audio=="[0:a:0]" else audio,
+             "-t",f"{total:.6f}",*encode_video(),"final.tmp.mp4"]
     run_ffmpeg(args,out,total,progress,"Rendering final")
     (out/"final.tmp.mp4").replace(out/"final.mp4")
     return out/"final.mp4"
 
 
 def video_filters(direction,settings):
+    from .visual_direction import zoom_filter
     vf=[]
     if settings["motion"] and settings["auto_zoom"]:
-        zooms=[]
-        import math
-        for e in direction["events"]:
-            if e["zoom"] and e["end"]>e["start"]:
-                a,b=e["start"],e["end"]
-                zooms.append(f"if(between(on/30,{a:.3f},{b:.3f}),{e['zoom']:.4f}*sin(PI*(on/30-{a:.3f})/{b-a:.3f}),0)")
-        if zooms:
-            z="1+"+"+".join(zooms)
-            vf.append(f"zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30")
+        # Legacy preview callers don't run face analysis; fallback to the
+        # same sparse schedule and restrained center framing.
+        events=direction.get("zoom_events")
+        if events is None:
+            from .visual_direction import schedule
+            total=max((c["end"] for c in direction["captions"]),default=0.)
+            events=[{**e,"zoom":e["fallback_zoom"],"anchor_x":.5,"anchor_y":.5}
+                    for e in schedule(direction,total)]
+        vf.extend(zoom_filter(events))
     vf.append("ass=motion.ass")
     return vf

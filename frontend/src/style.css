@@ -86,3 +86,22 @@
 
 /* v0.3.2: simple preprocessing profile, selected once before upload */
 .smart-cut-setup{margin:0 0 16px;padding:0;border:0;min-width:0;display:grid;gap:7px}.smart-cut-setup legend{display:flex;align-items:center;gap:7px;font-weight:650;font-size:13px;margin-bottom:9px;color:var(--text,#e9eaf0)}.cut-mode{padding:10px 12px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:9px;cursor:pointer;transition:border-color .15s,background .15s}.cut-mode.selected{border-color:var(--accent);background:rgba(211,237,150,.06)}.cut-mode input{accent-color:var(--accent);width:16px;height:16px;flex:none}.cut-mode span{display:grid;gap:3px;min-width:0}.cut-mode strong{font-size:13px}.cut-mode small,.smart-cut-setup>small{font-size:11px;color:var(--sub);line-height:1.45}.cut-summary{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;display:grid;gap:5px}.cut-summary>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px}.cut-summary strong{font-size:12px}.cut-summary small{font-size:11px;color:var(--sub);line-height:1.45}
+
+/* Smart Opening Hook sits inside subtitle review, not a separate editor. */
+.opening-hook{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0 0 14px;background:#191c1e;display:grid;gap:10px}
+.hook-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hook-title>svg{color:var(--accent)}
+.hook-title>div{flex:1;min-width:135px;display:grid;gap:3px}
+.hook-title strong{font-size:14px}
+.hook-title small,.opening-hook>small{font-size:11px;line-height:1.5}
+.hook-choice{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px}
+.hook-choice.selected{border-color:#657b4c;background:#242b24}
+.hook-line{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap}
+.hook-line small{display:flex;align-items:center;gap:4px;font-size:11px}
+.hook-line strong{color:var(--accent);font-size:11px}
+.hook-choice p{color:#e9eaf0;overflow-wrap:anywhere}
+.hook-actions{display:flex;flex-wrap:wrap;gap:6px}
+.hook-choice .secondary{width:max-content;max-width:100%;font-size:12px;padding:7px 9px}
+.hook-choice .hook-use{color:var(--accent);border-color:#657b4c}
+.cue.hook-marked{box-shadow:inset 2px 0 var(--accent);background:#242b24}
+.hook-mark.active{color:var(--accent);background:#35432c}
