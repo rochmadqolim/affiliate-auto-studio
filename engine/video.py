@@ -68,9 +68,9 @@ def keep_intervals(total: float, silences: list[tuple[float, float]], padding: f
         keep.append((cursor, total))
     return keep or [(0., total)]  # wholly silent: preserve video rather than produce an empty file
 
-def detect_silences(path: Path, total: float, threshold: int, minimum: float) -> list[tuple[float,float]]:
+def detect_silences(path: Path, total: float, threshold: int, minimum: float, *, smart: bool=False) -> list[tuple[float,float]]:
     p = subprocess.run([binary("ffmpeg"), "-hide_banner", "-nostdin", "-i", str(path.resolve()),
-                        "-vn", "-af", f"silencedetect=noise={threshold}dB:d={minimum}", "-f", "null", "-"],
+                        "-vn", "-af", ("aresample=async=1:first_pts=0," if smart else "")+f"silencedetect=noise={threshold}dB:d={minimum}", "-f", "null", "-"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode:
         raise RuntimeError("Deteksi silence gagal: " + p.stderr[-1000:])
@@ -98,9 +98,9 @@ def prepare(original: Path, folder: Path, settings: dict, progress: Progress) ->
     if not any(s["codec_type"] == "audio" for s in meta["streams"]):
         raise ValueError("Video tidak memiliki audio narasi.")
     total = duration(original)
-    progress(.03, "Mendeteksi bagian hening")
-    silences = detect_silences(original, total, settings["silence_db"], settings["silence_min"]) if settings["remove_silence"] else []
-    intervals = keep_intervals(total, silences)
+    progress(.03, "Menganalisis ritme ucapan" if settings.get("cut_mode") in {"natural","dynamic"} else "Memeriksa audio")
+    from .smart_cut import choose_intervals
+    intervals, cut_info = choose_intervals(original, total, settings)
     clip_seconds = sum(b-a for a,b in intervals)
     if clip_seconds < .1:
         raise ValueError("Video terlalu pendek.")
@@ -141,6 +141,7 @@ def prepare(original: Path, folder: Path, settings: dict, progress: Progress) ->
     tmp.replace(folder/"prepared.mp4")
     (folder/"cut_map.json").write_text(json.dumps({"original_duration":total,
         "prepared_duration":duration(folder/"prepared.mp4"),"kept_intervals":intervals,
+        **cut_info, "cut_count":max(0,len(intervals)-1),
         "removed_seconds":max(0,total-clip_seconds)},indent=2),encoding="utf-8")
     shutil.rmtree(work)
     return folder/"prepared.mp4"

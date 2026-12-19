@@ -56,6 +56,7 @@ class Settings(RenderConfig):
     problem: str=Field(min_length=1,max_length=500)
     framework: Framework="AIDA"
     unmirror: bool=True
+    cut_mode: Literal["off","natural","dynamic"]|None=None
     remove_silence: bool=True
     silence_db: int=Field(default=-35,ge=-65,le=-15)
     silence_min: float=Field(default=.55,ge=.2,le=3)
@@ -132,6 +133,13 @@ def public(p:dict)->dict:
     # A prepared file is usable even when transcription fails.
     d=copy.deepcopy(p)
     d["has_preview"]=(folder(p["id"])/"prepared.mp4").is_file()
+    # Read the stored preprocessing summary only; do not modify existing projects.
+    try:
+        cut=json.loads((folder(p["id"])/"cut_map.json").read_text(encoding="utf-8"))
+        if cut.get("mode") in {"off","natural","dynamic"} and d["has_preview"]:
+            d["cut_summary"]={k:cut[k] for k in ("mode","outcome","original_duration","prepared_duration","removed_seconds","cut_count")}
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
     d["has_original_srt"]=(folder(p["id"])/"original.srt").is_file()
     d["cover_hook"]=hook_for(p)
     d["has_reviewed_srt"]=(folder(p["id"])/"reviewed.srt").is_file()
@@ -326,12 +334,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.3.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.3.2 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.3.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.3.2",lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 
 @app.middleware("http")
@@ -363,7 +371,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.3.1"}
+            "output_dir":str(OUTPUT),"version":"0.3.2"}
 
 @app.get("/api/projects")
 def list_projects():

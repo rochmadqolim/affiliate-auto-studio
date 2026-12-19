@@ -8,15 +8,17 @@ import {VisualStudio} from './VisualStudio'
 import {SubtitleOverlay,type OverlayData} from './SubtitleOverlay'
 
 type RenderConfig={style:string;caption_mode:'word'|'phrase';motion:boolean;auto_zoom:boolean;music:string|null;music_volume:number}
-type Settings=RenderConfig & {product:string;problem:string;framework:string;unmirror:boolean;remove_silence:boolean;silence_db:number;silence_min:number;normalize_audio:boolean;warm_grade:boolean;model:string;vocabulary:string;reference_script?:string;hook_text?:string;subtitle_visual?:Record<string,unknown>|null}
+type CutMode='off'|'natural'|'dynamic'
+type CutSummary={mode:CutMode;outcome:string;original_duration:number;prepared_duration:number;removed_seconds:number;cut_count:number}
+type Settings=RenderConfig & {product:string;problem:string;framework:string;unmirror:boolean;cut_mode?:CutMode|null;remove_silence:boolean;silence_db:number;silence_min:number;normalize_audio:boolean;warm_grade:boolean;model:string;vocabulary:string;reference_script?:string;hook_text?:string;subtitle_visual?:Record<string,unknown>|null}
 type Word={start:number;end:number;text:string}
 type Cue={start:number;end:number;text:string;words?:Word[]}
 type Output={id:string;folder:string;created_at:string;revision:number;has_cover?:boolean;cover_error?:string|null}
 type TranscriptBackup={id:string;created_at:string;revision:number;model:string}
-type Project={visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
+type Project={cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
 type Health={ffmpeg:boolean;models:string[];music:string[];output_dir:string;version:string}
 const BASE:RenderConfig={style:'Cinematic Editorial',caption_mode:'word',motion:true,auto_zoom:true,music:null,music_volume:10}
-const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:true,model:'base',vocabulary:'',reference_script:'',hook_text:''}
+const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,cut_mode:'natural',remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:true,model:'base',vocabulary:'',reference_script:'',hook_text:''}
 const ASR_MODELS=[
   ['tiny','Tiny · ringan'],['base','Base'],['small','Small'],
   ['small-id','Small ID · Bahasa Indonesia'],['medium','Medium · lebih berat'],
@@ -77,9 +79,21 @@ function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file
     <div className="setup-side">
       <section className="panel settings-panel">
         <div className="section-heading"><div className="section-icon"><Settings2 size={20}/></div><div><h2>Editing settings</h2><p>Atur treatment video.</p></div></div>
+        <fieldset className="smart-cut-setup">
+          <legend><Scissors size={16}/> Smart Auto Cut</legend>
+          {([
+            ['off','Off','Pertahankan semua jeda'],
+            ['natural','Natural','Potong jeda panjang, ritme tetap natural'],
+            ['dynamic','Dynamic','Padatkan jeda lebih agresif']
+          ] as const).map(([mode,label,detail])=><label key={mode} className={'cut-mode '+(settings.cut_mode===mode?'selected':'')}>
+            <input type="radio" name="cut-mode" value={mode} checked={settings.cut_mode===mode} disabled={working}
+              onChange={()=>setSettings(s=>({...s,cut_mode:mode,remove_silence:mode!=='off'}))}/>
+            <span><strong>{label}{mode==='natural'?' · Rekomendasi':''}</strong><small>{detail}</small></span>
+          </label>)}
+          <small>Diproses sebelum transkripsi. Pilihan tidak diubah setelah processing.</small>
+        </fieldset>
         <div className="compact-toggles">
           <Toggle label="Unmirror" description="Balik rekaman kamera depan" value={settings.unmirror} onChange={v=>set('unmirror',v)}/>
-          <Toggle label="Remove silence" value={settings.remove_silence} onChange={v=>set('remove_silence',v)}/>
           <Toggle label="Audio normalization" value={settings.normalize_audio} onChange={v=>set('normalize_audio',v)}/>
           <Toggle label="Warm colour grade" value={settings.warm_grade} onChange={v=>set('warm_grade',v)}/>
         </div>
@@ -88,8 +102,6 @@ function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file
           <label className="field">Whisper model<select value={settings.model} onChange={e=>set('model',e.target.value)}>{ASR_MODELS.map(([m,label])=><option key={m} value={m}>{label}{health?.models.includes(m)?' · tersedia':' · belum diunduh'}</option>)}</select></label>
           <label className="field">Kosakata khusus (opsional)<textarea maxLength={300} rows={2} placeholder="Nama brand, nama produk, istilah Inggris dipisahkan koma" value={settings.vocabulary} onChange={e=>set('vocabulary',e.target.value)}/><small>Membantu model mengenali istilah; bukan naskah yang dipaksakan.</small></label>
 <label className="field">Naskah referensi (opsional)<textarea rows={5} maxLength={12000} value={settings.reference_script??''} onChange={e=>set('reference_script',e.target.value)}/><small>Koreksi konservatif; improvisasi tetap dipertahankan.</small></label>
-          <label className="field">Silence threshold ({settings.silence_db} dB)<input type="range" min="-65" max="-15" value={settings.silence_db} onChange={e=>set('silence_db',Number(e.target.value))}/></label>
-          <label className="field">Minimum silence ({settings.silence_min}s)<input type="range" min=".2" max="3" step=".05" value={settings.silence_min} onChange={e=>set('silence_min',Number(e.target.value))}/></label>
         </div>}
         <div className="separator"/>
         <RenderOptions value={settings} health={health} onChange={v=>setSettings(s=>({...s,...v}))}/>
@@ -250,7 +262,7 @@ function App(){
       <button className={'new-button '+(!selected?'selected':'')} disabled={working} onClick={()=>choose(null)}><Plus size={19}/> Project baru</button>
       <div className="sidebar-heading"><History size={15}/> Project history <span>{projects.length}</span></div>
       <div className="project-list">{projects.length===0?<p>Belum ada project.</p>:projects.map(item=><button key={item.id} onClick={()=>choose(item.id)} disabled={working} className={'project-item '+(item.id===selected?'active':'')}><div className="project-icon"><Film size={17}/></div><div><strong>{item.settings.product}</strong><small>{item.settings.framework} · {statusLabels[item.status]}</small></div>{item.status==='rendered'&&<CheckCircle2 size={15} className="success-icon"/>}</button>)}</div>
-      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.3.1'} · Offline-first</small></div>
+      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.3.2'} · Offline-first</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten. Studio akan mengurus editing.'}</p></div><div className="header-right">{p?<><Badge p={p}/><button className="delete-trigger" disabled={isBusy||working} title={isBusy?'Project sedang diproses':'Hapus project'} onClick={openDelete}><Trash2 size={16}/> Hapus project</button></>:<span className="local-tag"><HardDrive size={15}/> Local processing</span>}</div></header>
@@ -280,6 +292,14 @@ function App(){
               {!activeOutput&&(dirty||configDirty)&&<small>Simpan perubahan untuk melihat kembali style render tersimpan.</small>}
               {activeOutput&&<button className="secondary full" onClick={()=>setActiveOutput(null)}><RotateCcw size={15}/> Kembali ke preview</button>}
               <div className="preview-meta"><span>{time(p.duration??0)}</span><span>1080 × 1920 · 30 FPS</span></div>
+              {!activeOutput&&p.cut_summary&&<div className="cut-summary">
+                <div><strong>Smart Auto Cut · {p.cut_summary.mode==='off'?'Off':p.cut_summary.mode==='natural'?'Natural':'Dynamic'}</strong>
+                <small>{time(p.cut_summary.original_duration)} → {time(p.cut_summary.prepared_duration)}</small></div>
+                {p.cut_summary.outcome==='applied'?<small>{p.cut_summary.cut_count} jeda dipadatkan · hemat {Math.max(0,p.cut_summary.original_duration-p.cut_summary.prepared_duration).toFixed(1)} detik</small>:
+                 <small>{({disabled:'Semua jeda dipertahankan.',no_speech:'Ucapan tidak terdeteksi dengan aman. Semua jeda dipertahankan.',
+                    no_safe_gaps:'Tidak ada jeda yang memenuhi kriteria aman.',safety_limit:'Batas keamanan analisis. Semua jeda dipertahankan.',
+                    analysis_unavailable:'Deteksi ucapan tidak tersedia. Semua jeda dipertahankan.'} as Record<string,string>)[p.cut_summary.outcome]??'Semua jeda dipertahankan.'}</small>}
+              </div>}
             </section>
             <section className="panel">
               <div className="section-heading slim"><div><h2>Render settings</h2><p>{p.settings.framework} · {p.settings.product}</p></div></div>
