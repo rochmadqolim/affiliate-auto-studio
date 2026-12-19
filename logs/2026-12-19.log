@@ -647,3 +647,98 @@ fastapi.exceptions.HTTPException: 422: OCR tidak menemukan teks. Gunakan editor 
 2026-12-19 21:29:19 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=198.0
 2026-12-19 21:29:19 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=2.8
 2026-12-19 21:33:08 [INFO] system event=shutdown
+2026-12-19 21:38:15 [INFO] system event=start version=0.2.5.2 logical_cpus=12
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=15.7
+2026-12-19 21:38:21 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=b91683a0241745f7bef0dcd1e9fdcbae event=start
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/templates/cover status=200 elapsed_ms=22.4
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/templates/subtitle status=200 elapsed_ms=24.8
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals status=200 elapsed_ms=29.8
+2026-12-19 21:38:21 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=b91683a0241745f7bef0dcd1e9fdcbae elapsed_ms=159.7 backend_cpu_ms=125.0 backend_rss_mib=94.0
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=186.3
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/preview status=206 elapsed_ms=141.8
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/smart status=200 elapsed_ms=120.3
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=9.9
+2026-12-19 21:38:21 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/preview status=206 elapsed_ms=48.0
+2026-12-19 21:38:47 [INFO] stage=smart_frames project=a05a1706d4324e8b8a3c60ac3a63a59b job=9084cd4583ca4d5c92ba1ffb01738a1f event=start
+2026-12-19 21:39:11 [INFO] stage=smart_frames project=a05a1706d4324e8b8a3c60ac3a63a59b job=9084cd4583ca4d5c92ba1ffb01738a1f elapsed_ms=23634.5 backend_cpu_ms=3234.4 backend_rss_mib=99.9
+2026-12-19 21:39:11 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/smart/frames status=200 elapsed_ms=23642.5
+2026-12-19 21:39:11 [INFO] stage=smart_gallery project=a05a1706d4324e8b8a3c60ac3a63a59b job=2e1d8756875840c5a2e5fbe12f540244 event=start
+2026-12-19 21:39:20 [INFO] stage=smart_gallery project=a05a1706d4324e8b8a3c60ac3a63a59b job=2e1d8756875840c5a2e5fbe12f540244 elapsed_ms=9452.4 backend_cpu_ms=11187.5 backend_rss_mib=636.3
+2026-12-19 21:39:20 [INFO] api method=POST path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/smart/gallery status=200 elapsed_ms=9463.3
+2026-12-19 21:48:46 [INFO] stage=smart_recommend project=a05a1706d4324e8b8a3c60ac3a63a59b job=27d94400567340bc816a9f944ec88c26 event=start
+2026-12-19 21:48:52 [INFO] stage=smart_recommend project=a05a1706d4324e8b8a3c60ac3a63a59b job=27d94400567340bc816a9f944ec88c26 elapsed_ms=5476.9 backend_cpu_ms=1593.8 backend_rss_mib=648.8
+2026-12-19 21:48:52 [INFO] api method=POST path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/smart/recommend status=200 elapsed_ms=5483.2
+2026-12-19 21:50:28 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=b206ad13d86348bea8b6da60d7a4230a event=start
+2026-12-19 21:50:28 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=b206ad13d86348bea8b6da60d7a4230a elapsed_ms=71.4 backend_cpu_ms=62.5 backend_rss_mib=636.5
+2026-12-19 21:50:28 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=1 subtitle_revision=1 effect=highlight
+2026-12-19 21:50:28 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=99.4
+2026-12-19 21:50:28 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=4.1
+2026-12-19 21:50:28 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=f1c14407c8454085ab3937b6250f187c event=start
+2026-12-19 21:50:28 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=f1c14407c8454085ab3937b6250f187c elapsed_ms=67.3 backend_cpu_ms=62.5 backend_rss_mib=637.1
+2026-12-19 21:50:28 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=75.7
+2026-12-19 21:50:31 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=95ebf0956dc04d819a5c20a7f7abfadb event=start
+2026-12-19 21:50:31 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=95ebf0956dc04d819a5c20a7f7abfadb elapsed_ms=157.5 backend_cpu_ms=156.2 backend_rss_mib=637.2
+2026-12-19 21:50:31 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=2 subtitle_revision=1 effect=box
+2026-12-19 21:50:31 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=178.1
+2026-12-19 21:50:31 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=4.7
+2026-12-19 21:50:31 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=3ebc4ab542df4a9d934f641e98af4e24 event=start
+2026-12-19 21:50:31 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=3ebc4ab542df4a9d934f641e98af4e24 elapsed_ms=122.2 backend_cpu_ms=109.4 backend_rss_mib=637.5
+2026-12-19 21:50:31 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=134.2
+2026-12-19 21:50:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=ac7045364df24c75880f0969b1955d9c event=start
+2026-12-19 21:50:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=ac7045364df24c75880f0969b1955d9c elapsed_ms=212.7 backend_cpu_ms=218.8 backend_rss_mib=638.3
+2026-12-19 21:50:34 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=223.3
+2026-12-19 21:50:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=c02aa3e4f0f34a1a82d0d50fdf586007 event=start
+2026-12-19 21:50:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=c02aa3e4f0f34a1a82d0d50fdf586007 elapsed_ms=22.1 backend_cpu_ms=15.6 backend_rss_mib=638.3
+2026-12-19 21:50:34 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=3 subtitle_revision=1 effect=editorial
+2026-12-19 21:50:34 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=66.4
+2026-12-19 21:50:34 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=3.7
+2026-12-19 21:50:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=13d6a728a1794c26bb2ec0640e9a15da event=start
+2026-12-19 21:50:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=13d6a728a1794c26bb2ec0640e9a15da elapsed_ms=26.9 backend_cpu_ms=31.2 backend_rss_mib=638.6
+2026-12-19 21:50:34 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=38.2
+2026-12-19 21:50:34 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=6.4
+2026-12-19 21:50:38 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/preview status=206 elapsed_ms=12.0
+2026-12-19 21:50:51 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=94a69ce6daba4153a9afda8a445fd61b event=start
+2026-12-19 21:50:51 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=94a69ce6daba4153a9afda8a445fd61b elapsed_ms=58.6 backend_cpu_ms=31.2 backend_rss_mib=640.8
+2026-12-19 21:50:51 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=4 subtitle_revision=1 effect=plain
+2026-12-19 21:50:51 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=82.9
+2026-12-19 21:50:51 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=6.9
+2026-12-19 21:50:51 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=9c33257793654f53a70a8320ffe29fcb event=start
+2026-12-19 21:50:51 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=9c33257793654f53a70a8320ffe29fcb elapsed_ms=47.0 backend_cpu_ms=46.9 backend_rss_mib=641.1
+2026-12-19 21:50:51 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=59.3
+2026-12-19 21:51:08 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=e3cefecef99649c0aca8b0c29e73af05 event=start
+2026-12-19 21:51:08 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=e3cefecef99649c0aca8b0c29e73af05 elapsed_ms=28.7 backend_cpu_ms=31.2 backend_rss_mib=642.3
+2026-12-19 21:51:08 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=5 subtitle_revision=1 effect=editorial
+2026-12-19 21:51:08 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=55.8
+2026-12-19 21:51:08 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=7.2
+2026-12-19 21:51:08 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=28891890b62247309466325be4b3fea7 event=start
+2026-12-19 21:51:08 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=28891890b62247309466325be4b3fea7 elapsed_ms=27.0 backend_cpu_ms=31.2 backend_rss_mib=642.4
+2026-12-19 21:51:08 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=37.9
+2026-12-19 21:51:15 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=86bdd1d3589e4f479718dcd8f253f3d2 event=start
+2026-12-19 21:51:15 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=86bdd1d3589e4f479718dcd8f253f3d2 elapsed_ms=144.7 backend_cpu_ms=125.0 backend_rss_mib=644.2
+2026-12-19 21:51:15 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=6 subtitle_revision=1 effect=impact
+2026-12-19 21:51:15 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=175.1
+2026-12-19 21:51:15 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=9.5
+2026-12-19 21:51:15 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=b2fefe8c6dc249708c38f9de4b77cddd event=start
+2026-12-19 21:51:15 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=b2fefe8c6dc249708c38f9de4b77cddd elapsed_ms=36.6 backend_cpu_ms=31.2 backend_rss_mib=644.5
+2026-12-19 21:51:15 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=53.6
+2026-12-19 21:51:22 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=2abb06774a2646a19d5c0be6ab3e2628 event=start
+2026-12-19 21:51:22 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=2abb06774a2646a19d5c0be6ab3e2628 elapsed_ms=238.2 backend_cpu_ms=187.5 backend_rss_mib=648.2
+2026-12-19 21:51:22 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=7 subtitle_revision=1 effect=split
+2026-12-19 21:51:22 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=258.7
+2026-12-19 21:51:22 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=6.3
+2026-12-19 21:51:22 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=3ddb6a2a51484a59846b1f1668bb17c9 event=start
+2026-12-19 21:51:22 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=3ddb6a2a51484a59846b1f1668bb17c9 elapsed_ms=130.9 backend_cpu_ms=125.0 backend_rss_mib=648.5
+2026-12-19 21:51:22 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=141.1
+2026-12-19 21:51:25 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=a4084a8deac2446686bd33f47f4d4564 event=start
+2026-12-19 21:51:25 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=a4084a8deac2446686bd33f47f4d4564 elapsed_ms=52.3 backend_cpu_ms=62.5 backend_rss_mib=648.7
+2026-12-19 21:51:25 [INFO] subtitle apply project=a05a1706d4324e8b8a3c60ac3a63a59b visual_revision=8 subtitle_revision=1 effect=banner
+2026-12-19 21:51:25 [INFO] api method=PUT path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle status=200 elapsed_ms=86.5
+2026-12-19 21:51:25 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=8.3
+2026-12-19 21:51:25 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=53a59cd1ed124ffea0d1f74155beb79d event=start
+2026-12-19 21:51:25 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=53a59cd1ed124ffea0d1f74155beb79d elapsed_ms=64.3 backend_cpu_ms=62.5 backend_rss_mib=648.9
+2026-12-19 21:51:25 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=78.0
+2026-12-19 21:51:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=f4a430aef7754423a0ba0f782e7d8245 event=start
+2026-12-19 21:51:34 [INFO] stage=subtitle_overlay project=a05a1706d4324e8b8a3c60ac3a63a59b job=f4a430aef7754423a0ba0f782e7d8245 elapsed_ms=32.7 backend_cpu_ms=31.2 backend_rss_mib=649.9
+2026-12-19 21:51:34 [INFO] api method=GET path=/api/projects/a05a1706d4324e8b8a3c60ac3a63a59b/visuals/subtitle-overlay status=200 elapsed_ms=42.5
+2026-12-19 21:51:34 [INFO] api method=GET path=/api/fonts status=200 elapsed_ms=5.7
+2026-12-19 22:06:04 [INFO] system event=shutdown

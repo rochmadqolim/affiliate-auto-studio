@@ -3,10 +3,22 @@ import io,json,os,re,uuid,hashlib,shutil
 from pathlib import Path
 from fastapi import HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
+from typing import Literal
 from PIL import Image,ImageFont,ImageOps
 from engine import smart_thumbnail as st
 from engine.visual_fonts import fonts_dir,custom_fonts,font,font_path,FILES
 from backend.daily_logging import LOG,measured
+
+class ThumbnailOptions(BaseModel):
+    """A simple view model; full Design remains for stored legacy documents."""
+    hook:str=Field("",max_length=400)
+    source:Literal["auto","manual","upload"]="auto"
+    time:float|None=Field(None,ge=0,le=86400)
+    upload:str=Field("",pattern=r"^(?:[a-f0-9]{32})?$")
+    font:str=Field("",max_length=100)
+    next_frame:bool=False
+
 
 def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK,DATA,MODELS):
     model=MODELS/"smart-thumbnail"/"u2net.onnx";tess=MODELS/"smart-thumbnail"/"tessdata"
@@ -104,6 +116,42 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
                 "Content-Disposition":f'attachment; filename="thumbnail-{slug}.jpg"',
                 "Cache-Control":"no-store"})
         with VISUAL_LOCK,measured("smart_download",pid):return call(action)
+    @app.post("/api/projects/{pid}/smart/options")
+    def options(pid:str,body:ThumbnailOptions):
+        def action():
+            p,root,video=project(pid)
+            hook=" ".join(body.hook.split())
+            if not hook:raise ValueError("Isi hook thumbnail terlebih dahulu.")
+            if body.font and body.font not in {f["family"] for f in custom_fonts()}:
+                raise ValueError("Font kustom tidak tersedia.")
+            source=body.source;ts=body.time
+            if body.next_frame or (source=="auto" and ts is None):
+                ranked=ranked_for(p,hook)
+                if not ranked:raise ValueError("Frame video belum tersedia.")
+                match=next((i for i,row in enumerate(ranked) if ts is not None and abs(row["time"]-ts)<.051),-1)
+                ts=ranked[(match+1)%len(ranked) if body.next_frame else 0]["time"]
+                source="auto"
+            d=st.Design(source=source,time=ts or 0,upload=body.upload if source=="upload" else "")
+            validate(p,d)
+            image=st.source_image(root,video,d)
+            rows=[]
+            for design in st.presets(hook):
+                candidate=st.Design.model_validate({**design,"source":d.source,"time":d.time,"upload":d.upload})
+                if body.font:
+                    for layer in candidate.layers:
+                        if layer.kind=="text":layer.font=body.font
+                try:
+                    preview=st.data_uri(st.render(image,candidate,root,model),True)
+                    rows.append({"design":candidate.model_dump(),"image":preview})
+                except Exception as exc:
+                    LOG.warning("smart_options project=%s template=%s failed=%s",pid,candidate.name,exc)
+                    rows.append({"design":candidate.model_dump(),"image":"","error":str(exc)[:160]})
+            # Local rule-based suggestion, no LLM or extra inference: longer
+            # copy gets the larger editorial layout; short hooks get impact.
+            order=["Bold Impact","Keyword Banner","Social Card","Editorial Serif Center","Editorial Serif Left"] if len(hook.split())<=5 else ["Editorial Serif Left","Editorial Serif Center","Social Card","Keyword Banner","Bold Impact"]
+            recommended=next((name for name in order if any(r["design"]["name"]==name and r["image"] for r in rows)),"")
+            return {"options":rows,"recommended":recommended,"source":d.source,"time":d.time,"upload":d.upload}
+        with VISUAL_LOCK,measured("smart_options",pid):return call(action)
     @app.post("/api/projects/{pid}/smart/gallery")
     def gallery(pid:str,d:st.Design):
         def action():
@@ -123,9 +171,9 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
         def action():
             p,root,video=project(pid);validate(p,d);opts=st.hook_options(hook_for(p));hook=" ".join(l.text for l in d.layers if l.kind=="text" and l.text) or (opts[0] if opts else "")
             designs=st.presets(hook)
-            ranked=ranked_for(p,hook)[:4] if d.source=="auto" else []
+            ranked=ranked_for(p,hook)[:3] if d.source=="auto" else []
             rows=[]
-            for i,n in enumerate([0,2,5,11]):
+            for i,n in enumerate([0,2,3]):
                 candidate=st.Design.model_validate({**designs[n],"source":d.source,"upload":d.upload,"time":ranked[i%len(ranked)]["time"] if ranked else d.time})
                 rows.append({"design":candidate.model_dump(),"image":st.data_uri(st.render_project(root,video,candidate,model),True)})
             return rows

@@ -39,14 +39,14 @@ class SmartTests(unittest.TestCase):
         self.assertEqual((OUTPUT/p["outputs"][-1]["folder"]/"cover.jpg").read_bytes(),expected)
     def test_gallery_recommend_and_templates(self):
         r=self.client.post(self.url+"/gallery",json=self.design);self.assertEqual(r.status_code,200,r.text)
-        rows=r.json();self.assertEqual(len(rows),12);self.assertEqual(len(set(x["image"] for x in rows if x["image"])),11)
-        r=self.client.post(self.url+"/recommend",json=self.design);self.assertEqual(r.status_code,200,r.text);self.assertEqual(len(r.json()),4)
+        rows=r.json();self.assertEqual(len(rows),5);self.assertEqual(len(set(x["image"] for x in rows if x["image"])),5)
+        r=self.client.post(self.url+"/recommend",json=self.design);self.assertEqual(r.status_code,200,r.text);self.assertEqual(len(r.json()),3)
         r=self.client.post("/api/smart/templates",json=self.design);self.assertEqual(r.status_code,200,r.text);self.assertEqual(r.json()[-1]["upload"],"")
     def test_manual_frame_and_mask(self):
         d={**self.design,"source":"manual","time":1.0};self.assertEqual(self.client.post(self.url+"/preview",json=d).status_code,200)
         mask=Image.new("L",(1080,1920),0);ImageDraw.Draw(mask).rectangle((200,400,800,1800),fill=255);buf=io.BytesIO();mask.save(buf,"PNG")
         m=self.client.post(self.url+"/mask",files={"file":("mask.png",buf.getvalue(),"image/png")}).json()["mask"]
-        d={**self.design,"mask":m,"layers":st.presets("Test subject")[4]["layers"]}
+        d={**self.design,"name":"Behind Subject (legacy)","mask":m,"layers":[*self.design["layers"],st.Layer(kind="subject",x=0,y=0,w=1080,h=1920).model_dump()]}
         r=self.client.post(self.url+"/preview",json=d);self.assertEqual(r.status_code,200,r.text)
     def test_invalid_and_busy(self):
         self.assertEqual(self.client.post(self.url+"/preview",json={**self.design,"upload":"../bad"}).status_code,422)

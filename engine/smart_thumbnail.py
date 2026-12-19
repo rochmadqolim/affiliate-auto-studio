@@ -41,7 +41,7 @@ def hook_options(hook):
     original=" ".join(hook.split())[:400]
     if not original:return []
     short=re.sub(r"\b(?:banget|sih|nih|dong|sebenarnya|jadi|nah)\b","",original,flags=re.I)
-    short=" ".join(short.split())
+    short=" ".join(short.split()) or original
     words=short.split()
     if len(words)>12:
         clauses=re.split(r"[,;.!?]\s*",short)
@@ -59,23 +59,13 @@ def presets(hook):
     # Independent layers: text can be split into separately styled words/lines.
     words=hook.split(); a=" ".join(words[:-1]) or hook; b=words[-1] if len(words)>1 else ""
     def t(text=hook,**kw):return Layer(text=text,**kw)
-    def r(x,y,w,h,color):return Layer(kind="rect",x=x,y=y,w=w,h=h,color=color)
     def g(y,h):return Layer(kind="gradient",x=0,y=y,w=W,h=h,opacity=85)
-    def photo(x,y,w,h):return Layer(kind="photo",x=x,y=y,w=w,h=h)
-    def subject():return Layer(kind="subject",x=0,y=0,w=W,h=H)
     arr=[
       ("Editorial Serif Left",[g(0,800),t(font="Georgia",italic=True,align="left",y=100,h=620,color="#FFF0DC")]),
       ("Editorial Serif Center",[g(0,900),t(a,font="Georgia",italic=True,y=110,h=420),t(b,font="Georgia",italic=True,y=530,h=200,color="#FAD65A",size=145)]),
       ("Bold Impact",[g(1110,810),t(a,font="Impact",y=1250,h=220,size=92),t(b,font="Impact",y=1480,h=290,color="#FF3030",size=190)]),
-      ("UGC Red Stack",[t(a,y=70,h=270,box=True,background="#9C191D",font="Impact"),t(b,y=350,h=260,box=True,background="#9C191D",font="Impact",size=155)]),
-      ("Behind Subject",[g(0,750),t(a,y=90,h=270,font="Impact",size=130,box=True,background="#A02327"),t(b,y=370,h=260,font="Impact",size=165),subject()]),
-      ("Clean Magazine",[r(0,0,W,H,"#E8DFD3"),photo(85,90,910,1160),t(y=1310,h=480,font="Georgia",color="#272321",stroke=0,align="left")]),
-      ("Brutalist",[r(0,0,W,610,"#C4F86A"),t(y=75,h=460,font="Impact",color="#171717",stroke=0,align="left")]),
-      ("Cinematic Gold",[g(1200,720),r(90,1340,900,20,"#E6BD79"),t(y=1390,h=395,font="Georgia",color="#E6BD79",italic=True)]),
-      ("Split Panel",[r(0,0,480,H,"#231F37"),photo(480,0,600,H),t(x=35,y=440,w=410,h=900,size=88,align="left",color="#FBC8DC")]),
-      ("Social Card",[t(y=100,h=460,box=True,background="#25232A",stroke=0,font="Segoe UI",size=82)]),
-      ("Retro Frame",[r(0,0,W,H,"#A05235"),photo(48,48,984,1350),t(y=1430,h=390,font="Times New Roman",italic=True,color="#FFE2AF",stroke=0)]),
       ("Keyword Banner",[g(1050,870),t(a,y=1190,h=300,align="left"),t(b,y=1510,h=270,box=True,background="#FDE047",color="#171717",font="Impact",size=155,stroke=0)]),
+      ("Social Card",[t(y=100,h=460,box=True,background="#25232A",stroke=0,font="Segoe UI",size=82)]),
     ]
     return [Design(name=n,layers=[l for l in ls if l.kind!="text" or l.text]).model_dump() for n,ls in arr]
 
