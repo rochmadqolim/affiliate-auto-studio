@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from engine.caption_bank import POV_BANK, FRAMEWORK_ORDER
 
 MAX_CHARS = 150
-HISTORY_LIMIT = 48
+HISTORY_LIMIT = 512  # enough to cover the full bank and current drafts
 
 # Match product identity first; use problem/narration only for contextual topics.
 # Tags describe the subject, not a promise of efficacy.
@@ -106,46 +107,44 @@ def candidates(project):
     product, issue, tags, framework = context(project)
     suffix="\n\n"+" ".join("#"+t for t in tags)
     budget=MAX_CHARS-len(suffix)
-    p=compact(product,min(30,max(10,budget-18))) or "produk ini"
+    # Preserve whole templates, prefer full product names, shorten only the
+    # product/topic tokens when needed, and never cut a sentence or hashtag.
+    product_options=list(dict.fromkeys(x for x in (product,compact(product,24),compact(product,16),"produk ini") if x))
     q=compact(issue,25) if issue else ""
-    categories = {
-        "Curiosity":[f"{q.capitalize()}? Apa yang perlu diperhatikan?" if q else f"Penasaran sama {p}? Yuk, lihat dulu.",f"Kenapa {p} menarik? Cek videonya.",f"Apa yang perlu tahu soal {p}?",f"Sudah kenal {p}?"],
-        "Problem":[f"{q.capitalize()}? Kenali {p} dulu." if q else "",f"Lagi cari solusi soal {q}? Cek ini." if q else "",f"Kalau {q} jadi masalah, lihat ini." if q else "",f"Cek {p} sebelum memilih."],
-        "Relatable":[f"Familiar dengan masalah {q}? Yuk, cek ini." if q else f"Bingung pilih {p}? Lihat dulu.",f"Kalau lagi pilih {p}, pasti banyak pertimbangan.",f"Pernah penasaran sama {p}?",f"Masih cari {p} yang cocok?"],
-        "Educational":[f"Sebelum beli {p}, kenali dulu produknya.",f"Yuk, kenali {p} sebelum checkout.",f"Info singkat tentang {p}.",f"Kenali {p} lebih dekat."],
-        "Soft Selling":[f"Lagi cari {p}? Cek detailnya dulu.",f"Masukkan {p} ke daftar pertimbangan.",f"Tertarik {p}? Cek di keranjang.",f"Cek {p} kalau sesuai kebutuhan."],
-        "Objection":[f"Masih ragu soal {p}? Lihat ini dulu.",f"Sebelum checkout {p}, cek detailnya.",f"Ragu pilih {p}? Kenali dulu.",f"Pertimbangkan {p} sebelum beli."],
-    }
-    order={"AIDA":["Curiosity","Soft Selling","Educational","Relatable","Objection","Problem"],
-           "PAS":["Problem","Relatable","Objection","Curiosity","Educational","Soft Selling"],
-           "BAB":["Relatable","Educational","Problem","Curiosity","Soft Selling","Objection"]}.get(framework, list(categories))
-    # Interleave POVs; each variant is whole, never sliced mid-sentence or hashtag.
+    order=list(dict.fromkeys((*FRAMEWORK_ORDER.get(framework,()),*POV_BANK)))
     out=[]
-    for i in range(4):
+    seen=set()
+    for i in range(max(map(len,POV_BANK.values()))):
         for pov in order:
-            if pov=="Problem" and not q:continue
-            caption=categories[pov][i]
-            if caption and len(caption)<=budget:
-                out.append({"pov":pov,"text":caption+suffix})
-    if not out:
-        out=[{"pov":"Curiosity","text":"Cek produknya."+suffix},{"pov":"Educational","text":"Kenali dulu."+suffix}]
-    # Ensure enough distinct alternatives even with a very long product name.
-    for pov,caption in (("Curiosity","Penasaran? Cek videonya."),("Educational","Kenali produknya dulu."),("Soft Selling","Cek sebelum checkout.")):
-        if len(caption)<=budget:out.append({"pov":pov,"text":caption+suffix})
+            bank=POV_BANK[pov]
+            if i>=len(bank):continue
+            pattern=bank[i]
+            if ("{q}" in pattern or "{Q}" in pattern) and not q:continue
+            for p in product_options:
+                caption=pattern.format(p=p,q=q,Q=q[:1].upper()+q[1:])
+                if len(caption)<=budget:
+                    text=caption+suffix
+                    if text not in seen:
+                        out.append({"pov":pov,"text":text})
+                        seen.add(text)
+                    break
     return out
 
 def _choose(project, used, other=None, prefer_different_pov=False):
     options=[c for c in candidates(project) if not other or c["text"]!=other["text"]]
-    fresh=[c for c in options if c["text"] not in used]
-    if prefer_different_pov and other:
-        distinct=[c for c in fresh if c["pov"]!=other["pov"]]
-        if distinct:return dict(distinct[0])
-    if fresh:return dict(fresh[0])
     if prefer_different_pov and other:
         distinct=[c for c in options if c["pov"]!=other["pov"]]
         if distinct:options=distinct
-    # Once exhausted, choose least recently used instead of repeating immediately.
-    return dict(min(options,key=lambda c:max((i for i,t in enumerate(used) if t==c["text"]),default=-1)))
+    latest={text:i for i,text in enumerate(used)}
+    fresh=[c for c in options if c["text"] not in latest]
+    if fresh:return dict(fresh[0])
+    # Least recently used when every eligible variant has been seen.
+    return dict(min(options,key=lambda c:latest.get(c["text"],-1)))
+
+def remember(history, text):
+    # Keep chronological unique history. Existing v0.4.2 strings require no migration.
+    if text in history:history.remove(text)
+    history.append(text)
 
 def ensure(project):
     """Initialize only after first successful output. Return whether created."""
@@ -159,13 +158,13 @@ def ensure(project):
 def regenerate(project, slot=None):
     record=project["publishing"]
     items=record["suggestions"]
-    history=list(record.get("history",[]))
+    history=list(dict.fromkeys(record.get("history",[])))
     # Current drafts are also excluded from immediate reuse.
-    history.extend(x["text"] for x in items)
+    for item in items:remember(history,item["text"])
     for idx in range(2) if slot is None else [slot]:
         next_item=_choose(project,history,items[1-idx],True)
         items[idx]=dict(next_item,revision=items[idx]["revision"]+1)
-        history.append(next_item["text"])
+        remember(history,next_item["text"])
     record["history"]=history[-HISTORY_LIMIT:]
 
 def view(project):

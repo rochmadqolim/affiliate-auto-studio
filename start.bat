@@ -2,14 +2,14 @@
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
-  echo Jalankan setup.bat terlebih dahulu.
-  pause
-  exit /b 1
+ echo Virtual environment tidak ditemukan. Jalankan setup.bat terlebih dahulu.
+ pause
+ exit /b 1
 )
-if not exist "frontend\dist\index.html" (
-  echo Frontend belum dibangun. Jalankan setup.bat.
-  pause
-  exit /b 1
+".venv\Scripts\python.exe" -m backend.launch %*
+if errorlevel 1 (
+ echo Gagal menjalankan Studio. Periksa pesan di atas.
+ pause
+ exit /b 1
 )
-".venv\Scripts\python.exe" -m backend.launch
-pause
+endlocal

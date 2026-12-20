@@ -26,6 +26,7 @@ from starlette.background import BackgroundTask
 from engine.model_catalog import ModelName, MODELS_CATALOG, model_path, model_ready
 
 from backend.daily_logging import LOG, configure, measured
+from backend.network import launcher_hosts, launcher_origins, launcher_client_allowed
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA=Path(os.getenv("AAS_DATA_DIR",str(ROOT))).resolve()
@@ -376,25 +377,27 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.4.2 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.4.3 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.4.2",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.4.3",lifespan=lifespan)
 # app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 app.add_middleware(
     TrustedHostMiddleware,
-    allowed_hosts=[
+    allowed_hosts=launcher_hosts([
         "localhost",
         "127.0.0.1",
         "[::1]",
         "192.168.100.95"
-    ]
+    ])
 )
 
 @app.middleware("http")
 async def local_origin(request: Request, call_next):
+    if not launcher_client_allowed(request.client.host if request.client else ""):
+        return JSONResponse({"detail":"Akses hanya dari jaringan lokal."},status_code=403)
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
 
@@ -408,7 +411,7 @@ async def local_origin(request: Request, call_next):
             "http://192.168.100.95:8000",
         }
 
-        if origin and origin not in allowed_origins:
+        if origin and origin not in launcher_origins(allowed_origins):
             return JSONResponse(
                 {"detail": "Origin tidak diizinkan."},
                 status_code=403
@@ -429,7 +432,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.4.2"}
+            "output_dir":str(OUTPUT),"version":"0.4.3"}
 
 @app.get("/api/projects")
 def list_projects():
