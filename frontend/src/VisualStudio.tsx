@@ -1,3 +1,4 @@
+import {usePreviewQueue,type RegisterPosition,type Point} from './MobileDesign'
 import {CompactSlider,CompactColor,ThemedSelect,Accordion} from './Controls'
 import {useEffect,useRef,useState} from 'react'
 import {useToast} from './Toast'
@@ -14,7 +15,7 @@ async function req<T>(url:string,method='GET',body?:unknown,signal?:AbortSignal)
  return r.json()
 }
 const effects=[['pop','Scale Pop'],['bounce','Bounce'],['glow','Glow Pulse'],['box','Highlight Box'],['underline','Underline'],['color','Color Change']]
-export function VisualStudio({id,revision,visualRevision,sharing,disabled,active,videoPlaying,onCoverPicture,onShowCover,onShowVideo,onRefresh,onApplied,onDraft,onPending}:{id:string;revision:number;visualRevision:number;sharing:boolean;disabled:boolean;active:boolean;videoPlaying:boolean;onCoverPicture:(picture:string)=>void;onShowCover:()=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void;onDraft:(data:OverlayData)=>void;onPending:(pending:boolean)=>void}){
+export function VisualStudio({id,revision,visualRevision,sharing,disabled,active,videoPlaying,onCoverPicture,onShowCover,onShowVideo,onRefresh,onApplied,onDraft,onPending,onPositionTarget,mobile}:{id:string;revision:number;visualRevision:number;sharing:boolean;disabled:boolean;active:boolean;videoPlaying:boolean;onCoverPicture:(picture:string)=>void;onShowCover:()=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void;onDraft:(data:OverlayData)=>void;onPending:(pending:boolean)=>void;onPositionTarget:RegisterPosition;mobile:boolean}){
  const base='/projects/'+id+'/subtitle-studio',notify=useToast()
  const [kind,setKind]=useState<'cover'|'subtitle'>('subtitle')
  const [tab,setTab]=useState('Basic'),[catalog,setCatalog]=useState<Catalog|null>(null),[config,setConfig]=useState<Config|null>(null),[fonts,setFonts]=useState<FontItem[]>([])
@@ -23,6 +24,16 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
  const galleryRef=useRef<HTMLDivElement>(null)
  const live=useRef(true), latest=useRef<Config|null>(null),savedRev=useRef(visualRevision),generation=useRef(0),running=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null),draftTimer=useRef<ReturnType<typeof setTimeout>|null>(null),draftRequest=useRef<AbortController|null>(null)
  const callbacks=useRef({onApplied,onDraft,onPending,onShowVideo});callbacks.current={onApplied,onDraft,onPending,onShowVideo}
+ const gesturePreview=usePreviewQueue<Config,OverlayData>(c=>req<OverlayData>(base+'/overlay','POST',{config:c}),data=>callbacks.current.onDraft(data),100)
+ useEffect(()=>{
+  if(!mobile||!active||kind!=='subtitle'||!config||disabled){onPositionTarget('video',[]);return}
+  const original=config
+  const changed=(p:Point)=>({...original,x:Math.round(p.x),y:Math.round(p.y)})
+  onPositionTarget('video',[{label:'Subtitle',point:{x:config.x,y:config.y},min:{x:10,y:10},max:{x:90,y:90},ready:!pending,
+   preview:p=>gesturePreview.submit(changed(p)),commit:p=>{gesturePreview.reset();const next=changed(p);if(next.x!==original.x||next.y!==original.y)change(next);else gesturePreview.submit(original)},
+   cancel:()=>{gesturePreview.reset();gesturePreview.submit(original)}}])
+  return()=>onPositionTarget('video',[])
+ },[mobile,active,kind,config,disabled,pending,onPositionTarget])
  function mark(v:boolean){setPending(v);callbacks.current.onPending(v)}
  useEffect(()=>{live.current=true;let alive=true
   Promise.all([req<Catalog>('/subtitle-studio/catalog'),req<State>(base),loadStudioFonts(),loadFonts()]).then(([cat,state,,f])=>{
@@ -36,25 +47,27 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
  useEffect(()=>{if(!pending)return;const fn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',fn);return()=>window.removeEventListener('beforeunload',fn)},[pending])
  async function save(){
   if(running.current||!latest.current||!live.current)return
-  running.current=true;const seq=generation.current,c=latest.current
+  gesturePreview.reset();running.current=true;const seq=generation.current,c=latest.current
   setStatus('Saving changes…')
   try{
    draftRequest.current?.abort();const next=await req<Saved>(base,'PUT',{config:c,visual_revision:savedRev.current})
    if(!live.current)return
    savedRev.current=next.visual_revision
-   if(seq===generation.current){callbacks.current.onApplied(next,next.subtitle_overlay);setStatus('All changes saved');setError('');mark(false)}
+   if(seq===generation.current){gesturePreview.reset();callbacks.current.onApplied(next,next.subtitle_overlay);setStatus('All changes saved');setError('');mark(false)}
    else {callbacks.current.onApplied(next,next.subtitle_overlay);setStatus('Saving changes…')}
   }catch(e){if(live.current){setError(String(e));setStatus('Save failed');mark(true)}}
   finally{running.current=false;if(live.current&&seq!==generation.current){if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void save(),500)}}
  }
  function change(next:Config){
+  if(!mobile)gesturePreview.reset();
   latest.current=next;setConfig(next);const seq=++generation.current;setError('');mark(true);setStatus('Saving changes…');callbacks.current.onShowVideo()
   if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void save(),500)
   if(draftTimer.current)clearTimeout(draftTimer.current);draftRequest.current?.abort()
+  if(mobile){gesturePreview.submit(next);return}
   draftTimer.current=setTimeout(()=>{const ac=new AbortController();draftRequest.current=ac;req<OverlayData>(base+'/overlay','POST',{config:next},ac.signal).then(data=>{if(live.current&&seq===generation.current&&!ac.signal.aborted)callbacks.current.onDraft(data)}).catch(()=>{})},110)
  }
  function set<K extends keyof Config>(key:K,value:Config[K]){if(latest.current)change({...latest.current,[key]:value})}
- async function reload(){try{const d=await req<State>(base);savedRev.current=d.visual_revision;latest.current=d.config;setConfig(d.config);setError('');setStatus(d.legacy?'Style lama aktif':'All changes saved');mark(false);onRefresh()}catch(e){setError(String(e))}}
+ async function reload(){gesturePreview.reset();try{const d=await req<State>(base);savedRev.current=d.visual_revision;latest.current=d.config;setConfig(d.config);setError('');setStatus(d.legacy?'Style lama aktif':'All changes saved');mark(false);onRefresh()}catch(e){setError(String(e))}}
  async function upload(file:File){try{const form=new FormData();form.append('file',file);const r=await fetch('/api/fonts',{method:'POST',body:form});if(!r.ok)throw Error(await r.text());setFonts(await loadFonts());notify('success','Font berhasil ditambahkan.')}catch(e){notify('error',String(e))}}
  const range=(label:string,key:keyof Config,min:number,max:number,step:number,unit=' px')=><CompactSlider label={label} value={Number(config?.[key])} min={min} max={max} step={step} unit={unit} disabled={disabled} onChange={v=>set(key,v)}/>
  const color=(label:string,key:'primary'|'active'|'stroke_color'|'background'|'box_text'|'box_color',hideLabel=false)=><CompactColor label={label} hideLabel={hideLabel} value={String(config?.[key])} disabled={disabled} onChange={v=>set(key,v)}/>
@@ -63,7 +76,7 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
  return <section className={"panel visual-studio studio051"+(kind==='cover'?' studio-cover-active':'')}>
   <div className="section-heading slim"><div><h2>Design</h2><p>{sharing?'Subtitle':'Thumbnail & subtitle'}</p></div></div>
   {!sharing&&<div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={pending||coverPending} onClick={()=>{if(k!==kind){document.querySelectorAll<HTMLDetailsElement>('.studio051 details.compact-accordion[open]').forEach(el=>el.open=false);setKind(k)}if(k==='subtitle')onShowVideo()}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>}
-  {!sharing&&<div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={disabled||kind!=='cover'||!active||pending} onPending={v=>{setCoverPending(v);onPending(v||pending)}} onCoverPicture={onCoverPicture} onShowCover={onShowCover} onRefresh={onRefresh} fonts={fonts} onFonts={setFonts}/></div>}
+  {!sharing&&<div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={disabled||kind!=='cover'||!active||pending} onPending={v=>{setCoverPending(v);onPending(v||pending)}} onCoverPicture={onCoverPicture} onShowCover={onShowCover} onRefresh={onRefresh} fonts={fonts} onFonts={setFonts} mobile={mobile} onPositionTarget={onPositionTarget}/></div>}
   {kind==='subtitle'&&<div className="studio-body">
    <div className="studio-gallery" ref={galleryRef}>{catalog?.templates.map(t=><button type="button" key={t.id} disabled={disabled} aria-pressed={config?.preset_id===t.id} className={'template-card '+(config?.preset_id===t.id?'selected':'')} onMouseEnter={()=>setHover(t.id)} onMouseLeave={()=>setHover('')} onFocus={()=>setHover(t.id)} onBlur={()=>setHover('')} onClick={()=>change({...t.config})}><SubtitleSample ass={t.ass} y={t.config.y} active={active&&!videoPlaying&&visible&&(hover===t.id||(!hover&&config?.preset_id===t.id))}/><strong>{t.name}</strong></button>)}</div>
    {!config&&catalog&&<small>Style proyek lama tetap aktif. Pilih preset untuk beralih ke Subtitle Studio.</small>}

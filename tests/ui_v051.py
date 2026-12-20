@@ -47,6 +47,24 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
     assert page.locator(".studio-gallery button").count()==5
     page.get_by_role("button",name="TikTok Viral",exact=True).click()
     page.get_by_text("All changes saved",exact=True).wait_for()
+    if w<=650:
+     page.locator(".mobile-design").wait_for()
+     frame=page.locator(".video-frame");before=frame.bounding_box()
+     pane=page.locator(".workspace-pane:visible")
+     pane.evaluate("(el)=>el.scrollTop=el.scrollHeight")
+     after=frame.bounding_box();assert abs(before["y"]-after["y"])<2
+     pane.evaluate("(el)=>el.scrollTop=0")
+     page.get_by_role("button",name="Move text").click()
+     surface=page.locator(".position-surface");surface.wait_for();r=surface.bounding_box()
+     project=next(p for p in projects if p["settings"].get("content_mode","affiliate")=="sharing")
+     state=get("/projects/"+project["id"]+"/subtitle-studio");old=state["config"]["x"];rev=state["visual_revision"]
+     page.mouse.move(r["x"]+r["width"]*.45,r["y"]+r["height"]*.45);page.mouse.down();page.mouse.move(r["x"]+r["width"]*.6,r["y"]+r["height"]*.45,steps=5)
+     assert get("/projects/"+project["id"]+"/subtitle-studio")["visual_revision"]==rev
+     page.mouse.up();page.get_by_text("All changes saved",exact=True).wait_for()
+     assert get("/projects/"+project["id"]+"/subtitle-studio")["config"]["x"]!=old
+     page.get_by_role("button",name="Done",exact=True).click()
+     page.get_by_role("button",name="Reset to Preset").click();page.get_by_text("All changes saved",exact=True).wait_for()
+    else:assert page.locator(".mobile-design").count()==0
     assert page.locator(".subtitle-inspector details[open]").count()==0
     assert page.locator(".studio-effect-demo").count()==0
     assert page.locator(".animation-options button").count()==6

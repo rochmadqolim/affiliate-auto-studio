@@ -761,3 +761,52 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
  .studio051 .compact-accordion>summary{font-size:12px;padding:8px}
  .studio051 .subtitle-color-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:9px}
 }
+
+/* v0.5.4 — mobile Design only; the desktop editor and other workflow tabs are unchanged. */
+.position-surface{position:absolute;inset:0;z-index:15;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}
+.position-surface:active{cursor:grabbing}
+.position-wait{cursor:wait}
+.position-safe{position:absolute;inset:5% 5% 10%;border:1px dashed #ffffff99;border-radius:3px;pointer-events:none}
+.position-guide{position:absolute;display:block;pointer-events:none;background:#ffffff70}
+.position-guide.vx{top:0;bottom:0;left:50%;width:1px}
+.position-guide.hy{left:0;right:0;top:50%;height:1px}
+.position-guide.snapped{background:var(--accent-fill);box-shadow:0 0 3px var(--accent-fill)}
+.position-hint,.position-readout{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;background:#111c;color:#fff;border-radius:5px;font-size:10px;padding:3px 6px;pointer-events:none}
+.position-hint{top:5px}.position-readout{bottom:5px}
+@media (max-width:650px), (max-width:950px) and (pointer:coarse) and (max-height:600px){
+ .app.mobile-design{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;overflow:hidden;z-index:5}
+ .mobile-design .main{height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:5px;padding:5px 6px max(5px,env(safe-area-inset-bottom));box-sizing:border-box}
+ .mobile-design .main>.studio-navigation,.mobile-design .main>.topbar,.mobile-design .steps,.mobile-design .progress-card,.mobile-design .main>.notice{display:none}
+ .mobile-design .editor-grid{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:5px;overflow:hidden}
+ .mobile-design .preview-column{flex:0 0 auto;min-height:0}
+ .mobile-design .preview-panel{height:auto;min-height:0;padding:5px 7px;gap:4px}
+ .mobile-design .preview-panel>.section-heading{margin:0;min-height:0}
+ .mobile-design .preview-panel .section-heading h2{font-size:12px}
+ .mobile-design .preview-panel .section-heading p,.mobile-design .preview-meta,.mobile-design .cut-summary,.mobile-design .color-preview-label{display:none}
+ .mobile-design .canvas-area{flex:none;height:clamp(92px,var(--mobile-preview-height,36dvh),55dvh);max-height:none;min-height:0}
+ .mobile-design .video-frame{height:100%;width:auto;max-width:100%;aspect-ratio:9/16;position:relative}
+ .mobile-preview-tools{display:flex;align-items:center;gap:5px;min-width:0}
+ .mobile-resize{min-width:0;display:flex;align-items:center;gap:5px;flex:1;color:var(--muted-text);font-size:10px}
+ .mobile-resize input{min-width:40px;width:100%;accent-color:var(--accent-fill);margin:0}
+ .mobile-preview-tools button,.mobile-preview-tools select{height:28px;min-height:0;padding:3px 6px;font-size:11px;max-width:110px}
+ .mobile-move.selected{background:var(--accent-fill);color:var(--accent-on)}
+ .mobile-design .editor-column{flex:1 1 0;min-height:0;overflow:hidden;display:flex;flex-direction:column;border-radius:9px}
+ .mobile-design .workspace-tabs{flex:0 0 auto;padding:3px;gap:3px}
+ .mobile-design .workspace-tabs button{font-size:11px;padding:6px 3px;min-height:32px}
+ .mobile-design .workspace-pane:not([hidden]){flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:7px 8px;touch-action:pan-y}
+ .mobile-design .visual-studio>.section-heading{display:none}
+ .mobile-design .studio-gallery,.mobile-design .cover-preset-grid{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;gap:5px;max-width:100%;margin:4px 0 5px;padding:4px;overscroll-behavior-inline:contain;touch-action:pan-x pan-y}
+ .mobile-design .studio-gallery>button{flex:0 0 112px;scroll-snap-align:start}
+ .mobile-design .cover-preset-grid>button{flex:0 0 80px;scroll-snap-align:start}
+ .mobile-design .cover-preset-grid .cover-preset-image{width:100%;aspect-ratio:9/16}
+ .mobile-design .workspace-footer{flex:0 0 auto;position:static;gap:5px;padding:5px 7px;min-width:0;flex-wrap:nowrap}
+ .mobile-design .footer-status{flex:1 1 0;min-width:0;font-size:10px;overflow:hidden}
+ .mobile-design .footer-status small{display:none}
+ .mobile-design .footer-status strong{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .mobile-design .workspace-footer button{flex:0 1 auto;min-width:0;font-size:11px;padding:7px 9px;min-height:32px;white-space:nowrap}
+ .mobile-design .workspace-footer button.secondary:disabled{display:none}
+ .mobile-design.mobile-dragging .editor-column,.mobile-design.mobile-dragging .workspace-footer{pointer-events:none}
+}
+@media (max-height:460px) and (pointer:coarse){
+ .mobile-design .canvas-area{height:clamp(85px,var(--mobile-preview-height,36dvh),40dvh)}
+}

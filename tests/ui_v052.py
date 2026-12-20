@@ -54,6 +54,22 @@ print(p["id"])
     assert page.locator(".cover-preset-grid .simple-template-card").count()==5
     assert page.locator("video").count()==1 and page.locator(".canvas-cover").count()==1
     assert page.locator(".cover-studio details[open]").count()==0
+    if w<=650:
+     page.locator(".cover-status").get_by_text("Saved",exact=True).or_(page.locator(".cover-status").get_by_text("All changes saved",exact=True)).wait_for()
+     page.locator(".mobile-design").wait_for()
+     frame=page.locator(".video-frame");old=frame.bounding_box()
+     page.locator(".workspace-pane:visible").evaluate("(el)=>el.scrollTop=el.scrollHeight")
+     assert abs(old["y"]-frame.bounding_box()["y"])<2
+     page.get_by_role("button",name="Move text").click()
+     page.get_by_label("Drag target").select_option("1")
+     surface=page.locator(".position-surface");r=surface.bounding_box()
+     old=get(base)["design"]["blocks"][0]["offset_x"]
+     page.mouse.move(r["x"]+r["width"]*.45,r["y"]+r["height"]*.5);page.mouse.down();page.mouse.move(r["x"]+r["width"]*.53,r["y"]+r["height"]*.5,steps=4);page.mouse.up()
+     wait_saved(page);assert get(base)["design"]["blocks"][0]["offset_x"]!=old
+     page.get_by_role("button",name="Done",exact=True).click()
+     page.get_by_role("button",name="Reset to Preset").click();wait_saved(page)
+     page.locator(".workspace-pane:visible").evaluate("(el)=>el.scrollTop=0")
+
     if w==1366:
      wait_saved(page)
      page.get_by_role("button",name="Editorial Highlight",exact=True).click();wait_saved(page)

@@ -1,3 +1,4 @@
+import {usePreviewQueue,type RegisterPosition,type Point} from './MobileDesign'
 import {CompactSlider as Range,CompactColor as Color,ThemedSelect as Select,ToggleSwitch as Toggle,Accordion} from './Controls'
 import {useEffect,useRef,useState} from 'react'
 import {useToast} from './Toast'
@@ -20,7 +21,7 @@ type Face={family:string;installed:boolean;optional:boolean;italic:boolean;bold:
 type State={design:Modern|null;legacy:Legacy|null;revision:number;hook:string;hooks:string[];presets:string[];templates:Legacy[];duration:number;model_ready:boolean;fonts:Face[]}
 type Options=Source&{options:Candidate[];recommended:string;y:number}
 type Frame={time:number;image:string}
-type Props={id:string;disabled:boolean;onRefresh:()=>void;fonts:FontItem[];onFonts:(f:FontItem[])=>void;onCoverPicture:(picture:string)=>void;onShowCover:()=>void;onPending:(v:boolean)=>void}
+type Props={id:string;disabled:boolean;onRefresh:()=>void;fonts:FontItem[];onFonts:(f:FontItem[])=>void;onCoverPicture:(picture:string)=>void;onShowCover:()=>void;onPending:(v:boolean)=>void;mobile:boolean;onPositionTarget:RegisterPosition}
 const isModern=(d:Design):d is Modern=>'blocks' in d
 const textOf=(d:Design)=>isModern(d)?d.blocks.filter(b=>b.visible).map(b=>b.text).join(' ').trim():d.layers.filter(b=>b.kind==='text'&&b.visible).map(b=>b.text).join(' ').trim()
 const sourceOf=(d:Design)=>({source:d.source,time:d.time,upload:d.upload})
@@ -38,6 +39,26 @@ export function SmartThumbnail(props:Props){
  const [state,S]=useState<State|null>(null),[draft,D]=useState<Design|null>(null),[hook,H]=useState(''),[choices,C]=useState<Candidate[]>([]),[oldChoices,O]=useState<Candidate[]>([]),[collection,Coll]=useState<'modern'|'legacy'>('modern'),[tab,Tab]=useState('Typography'),[block,B]=useState(0),[frames,F]=useState<Frame[]>([]),[frameTime,FT]=useState(0),[fontSearch,FS]=useState(''),[status,Status]=useState('Memuat thumbnail…'),[error,E]=useState(''),[busy,Busy]=useState(false),[pending,Pending]=useState(false),[picture,Pic]=useState(''),[recommended,R]=useState(''),[fontItems,FI]=useState<Face[]>([])
  const live=useRef(true),started=useRef(false),current=useRef<Design|null>(null),revision=useRef(0),seq=useRef(0),running=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null),active=useRef(!disabled),callbacks=useRef(props),saved=useRef<Design|null>(null),lastChangeAt=useRef(0),pendingRef=useRef(false),lockedRef=useRef(false)
  active.current=!disabled;callbacks.current=props
+ const draftPreview=usePreviewQueue<Design,{image:string}>(d=>req(studio+'/preview','POST',bodyOf(d,revision.current)),r=>{if(active.current)show(r.image)},160)
+ useEffect(()=>{
+  if(!props.mobile||disabled||!draft||busy){props.onPositionTarget('cover',[]);return}
+  const original=draft
+  const target=(label:string,point:Point,min:Point,max:Point,make:(p:Point)=>Design)=>({label,point,min,max,ready:!pending,
+   preview:(p:Point)=>draftPreview.submit(make(p)),commit:(p:Point)=>{draftPreview.reset();const next=make(p);if(JSON.stringify(next)!==JSON.stringify(original))change(next);else draftPreview.submit(original)},cancel:()=>{draftPreview.reset();draftPreview.submit(original)}})
+  if(!isModern(original)){
+   const layers=original.layers.map((l,i)=>({l,i})).filter(({l})=>l.kind==='text'&&l.visible&&Number.isFinite(Number(l.x))&&Number.isFinite(Number(l.y)))
+   if(!layers.length){props.onPositionTarget('cover',[]);return}
+   const targets=layers.map(({l,i})=>target('Text '+(i+1),{x:Number(l.x)/10.8,y:Number(l.y)/19.2},{x:0,y:0},{x:1079/10.8,y:1919/19.2},p=>({...original,layers:original.layers.map((row,j)=>i===j?{...row,x:Math.max(0,Math.min(1079,Math.round(p.x*10.8))),y:Math.max(0,Math.min(1919,Math.round(p.y*19.2)))}:row)})))
+   const min={x:50-Math.min(...layers.map(({l})=>Number(l.x)))/10.8,y:50-Math.min(...layers.map(({l})=>Number(l.y)))/19.2},max={x:50+(1079-Math.max(...layers.map(({l})=>Number(l.x))))/10.8,y:50+(1919-Math.max(...layers.map(({l})=>Number(l.y))))/19.2}
+   targets.unshift(target('Layout',{x:50,y:50},min,max,p=>({...original,layers:original.layers.map(row=>row.kind==='text'&&row.visible?{...row,x:Math.max(0,Math.min(1079,Math.round(Number(row.x)+(p.x-50)*10.8))),y:Math.max(0,Math.min(1919,Math.round(Number(row.y)+(p.y-50)*19.2)))}:row)})))
+   props.onPositionTarget('cover',targets);return()=>props.onPositionTarget('cover',[])
+  }
+  const b=original.blocks[block]
+  const targets=[target('Layout',{x:original.x,y:original.y},{x:5,y:5},{x:95,y:95},p=>({...original,x:Math.round(p.x),y:Math.round(p.y),auto_position:Math.round(p.x)===original.x&&Math.round(p.y)===original.y?original.auto_position:false}))]
+  if(b)targets.push(target(b.role,{x:50+b.offset_x/10.8,y:50+b.offset_y/19.2},{x:50-200/10.8,y:50-200/19.2},{x:50+200/10.8,y:50+200/19.2},p=>({...original,blocks:original.blocks.map((row,i)=>i===block?{...row,offset_x:Math.max(-200,Math.min(200,Math.round((p.x-50)*10.8))),offset_y:Math.max(-200,Math.min(200,Math.round((p.y-50)*19.2)))}:row)})))
+  props.onPositionTarget('cover',targets)
+  return()=>props.onPositionTarget('cover',[])
+ },[props.mobile,props.onPositionTarget,disabled,draft,block,busy,pending])
  function mark(v:boolean){pendingRef.current=v;Pending(v);callbacks.current.onPending(v||lockedRef.current)}
  function show(im:string){Pic(im);callbacks.current.onCoverPicture(im);if(active.current&&im)callbacks.current.onShowCover()}
  useEffect(()=>{live.current=true;started.current=false;let alive=true
@@ -58,16 +79,16 @@ export function SmartThumbnail(props:Props){
  useEffect(()=>{if(!disabled&&picture)show(picture)},[disabled])
  async function save(){
   if(running.current||!current.current||!live.current)return
-  running.current=true;const n=seq.current;const d=current.current;Status('Saving…')
+  draftPreview.reset();running.current=true;const n=seq.current;const d=current.current;Status('Saving…')
   try{
    const r=await req<{image:string;revision:number}>(studio,'PUT',bodyOf(d,revision.current));if(!live.current)return
    revision.current=r.revision;saved.current=d
-   if(n===seq.current){show(r.image);E('');Status('All changes saved');mark(false);callbacks.current.onRefresh()}
+   if(n===seq.current){draftPreview.reset();show(r.image);E('');Status('All changes saved');mark(false);callbacks.current.onRefresh()}
   }catch(e){if(live.current&&n===seq.current){E(String(e));Status('Save failed');mark(true)}}
   finally{running.current=false;if(live.current&&n!==seq.current){if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void save(),Math.max(0,800-(Date.now()-lastChangeAt.current)))}}
  }
- function change(d:Design){if(!live.current)return;current.current=d;D(d);++seq.current;lastChangeAt.current=Date.now();E('');mark(true);Status('Unsaved changes');if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void save(),800)}
- async function reload(){if(timer.current)clearTimeout(timer.current);++seq.current;await run(async()=>{const s=await req<State>(studio);S(s);revision.current=s.revision;const d=s.design||s.legacy;saved.current=d;current.current=d;D(d);H(d?(isModern(d)?d.hook:textOf(d)):s.hooks[0]||s.hook);B(0);Coll(d&&!isModern(d)?'legacy':'modern');if(d)show((await req<{image:string}>(studio+'/preview','POST',bodyOf(d,revision.current))).image);else show('');mark(false);Status('Saved');E('')})}
+ function change(d:Design){if(!live.current)return;current.current=d;D(d);++seq.current;lastChangeAt.current=Date.now();E('');mark(true);Status('Unsaved changes');if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void save(),800);if(props.mobile&&active.current)draftPreview.submit(d)}
+ async function reload(){draftPreview.reset();if(timer.current)clearTimeout(timer.current);++seq.current;await run(async()=>{const s=await req<State>(studio);S(s);revision.current=s.revision;const d=s.design||s.legacy;saved.current=d;current.current=d;D(d);H(d?(isModern(d)?d.hook:textOf(d)):s.hooks[0]||s.hook);B(0);Coll(d&&!isModern(d)?'legacy':'modern');if(d)show((await req<{image:string}>(studio+'/preview','POST',bodyOf(d,revision.current))).image);else show('');mark(false);Status('Saved');E('')})}
  async function run(fn:()=>Promise<void>,lock=true){Busy(true);E('');if(lock){lockedRef.current=true;callbacks.current.onPending(true)}try{await fn()}catch(e){if(live.current){E(String(e));notify('error',e instanceof Error?e.message:String(e))}}finally{if(live.current){Busy(false);if(lock){lockedRef.current=false;callbacks.current.onPending(pendingRef.current)}}}}
  function sourceFrom(d:Design|null){return d?sourceOf(d):{source:'auto' as const,time:null,upload:''}}
  async function options(src:ReturnType<typeof sourceFrom>,value:string,next=false){const r=await req<Options>(studio+'/options','POST',{...src,hook:value,next_frame:next});if(live.current){C(r.options);R(r.recommended)}return r}
