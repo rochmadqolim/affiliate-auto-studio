@@ -17,7 +17,7 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
  const base='/projects/'+id+'/subtitle-studio',notify=useToast()
  const [kind,setKind]=useState<'cover'|'subtitle'>('subtitle')
  const [tab,setTab]=useState('Style'),[catalog,setCatalog]=useState<Catalog|null>(null),[config,setConfig]=useState<Config|null>(null),[fonts,setFonts]=useState<FontItem[]>([])
- const [status,setStatus]=useState('Memuat…'),[error,setError]=useState(''),[pending,setPending]=useState(false),[hover,setHover]=useState('')
+ const [status,setStatus]=useState('Memuat…'),[error,setError]=useState(''),[pending,setPending]=useState(false),[coverPending,setCoverPending]=useState(false),[hover,setHover]=useState('')
  const [effectAss,setEffectAss]=useState(''),[visible,setVisible]=useState(true)
  const galleryRef=useRef<HTMLDivElement>(null)
  const live=useRef(true), latest=useRef<Config|null>(null),savedRev=useRef(visualRevision),generation=useRef(0),running=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null),draftTimer=useRef<ReturnType<typeof setTimeout>|null>(null),draftRequest=useRef<AbortController|null>(null)
@@ -59,10 +59,10 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
  const color=(label:string,key:'primary'|'active'|'stroke_color'|'background'|'box_text'|'box_color')=><label className="studio-field"><span>{label}<b>{config?.[key]}</b></span><input type="color" value={config?.[key]} disabled={disabled} onChange={e=>set(key,e.target.value)}/></label>
  const select=(label:string,key:keyof Config,opts:[string|number,string][],numeric=false)=><label className="field studio-field">{label}<select value={String(config?.[key])} disabled={disabled} onChange={e=>{if(key==='font'&&!['Montserrat','Poppins','Inter'].includes(e.target.value)&&latest.current)change({...latest.current,font:e.target.value,weight:'regular'});else set(key,numeric?+e.target.value:e.target.value)}}>{opts.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
  const preset=catalog?.templates.find(t=>t.id===config?.preset_id)
- return <section className="panel visual-studio studio051">
+ return <section className={"panel visual-studio studio051"+(kind==='cover'?' studio-cover-active':'')}>
   <div className="section-heading slim"><div><h2>Design</h2><p>{sharing?'Subtitle':'Thumbnail & subtitle'}</p></div></div>
-  {!sharing&&<div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={pending} onClick={()=>{setKind(k);if(k==='subtitle')onShowVideo()}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>}
-  {!sharing&&<div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={disabled||kind!=='cover'||!active||pending} onCoverPicture={onCoverPicture} onShowCover={onShowCover} onRefresh={onRefresh} fonts={fonts} onFonts={setFonts}/></div>}
+  {!sharing&&<div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={pending||coverPending} onClick={()=>{setKind(k);if(k==='subtitle')onShowVideo()}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>}
+  {!sharing&&<div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={disabled||kind!=='cover'||!active||pending} onPending={v=>{setCoverPending(v);onPending(v||pending)}} onCoverPicture={onCoverPicture} onShowCover={onShowCover} onRefresh={onRefresh} fonts={fonts} onFonts={setFonts}/></div>}
   {kind==='subtitle'&&<div className="studio-body">
    <div className="studio-gallery" ref={galleryRef}>{catalog?.templates.map(t=><button type="button" key={t.id} disabled={disabled} aria-pressed={config?.preset_id===t.id} className={'template-card '+(config?.preset_id===t.id?'selected':'')} onMouseEnter={()=>setHover(t.id)} onMouseLeave={()=>setHover('')} onFocus={()=>setHover(t.id)} onBlur={()=>setHover('')} onClick={()=>change({...t.config})}><SubtitleSample ass={t.ass} y={t.config.y} active={active&&!videoPlaying&&visible&&(hover===t.id||(!hover&&config?.preset_id===t.id))}/><strong>{t.name}</strong></button>)}</div>
    {!config&&catalog&&<small>Style proyek lama tetap aktif. Pilih preset untuk beralih ke Subtitle Studio.</small>}

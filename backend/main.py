@@ -353,9 +353,16 @@ def render_job(pid):
         cover_name=out.name+"_thumbnail.jpg"
         video_name=out.name+".mp4"
         try:
-            if not s.get("smart_thumbnail") and not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
+            if not s.get("thumbnail_studio") and not s.get("smart_thumbnail") and not hook_for(p): raise ValueError("Hook tidak tersedia. Isi Hook pada Cover Studio.")
             with measured("cover_render",pid):
-                if s.get("smart_thumbnail"):
+                if s.get("thumbnail_studio"):
+                    from engine.thumbnail_studio import StudioDesign,render as render_cover
+                    from engine.smart_thumbnail import jpeg
+                    design=StudioDesign.model_validate(s["thumbnail_studio"])
+                    image=render_cover(folder(pid)/"smart_thumbnail",folder(pid)/"prepared.mp4",design,MODELS/"smart-thumbnail"/"u2net.onnx")
+                    (out/cover_name).write_bytes(jpeg(image))
+                    cover_meta={"thumbnail_studio":design.model_dump()}
+                elif s.get("smart_thumbnail"):
                     from engine.smart_thumbnail import Design,render_project,jpeg
                     design=Design.model_validate(s["smart_thumbnail"])
                     image=render_project(folder(pid)/"smart_thumbnail",folder(pid)/"prepared.mp4",design,MODELS/"smart-thumbnail"/"u2net.onnx")
@@ -405,12 +412,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.5.1.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.2 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.1.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.2",lifespan=lifespan)
 # app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 app.add_middleware(
     TrustedHostMiddleware,
@@ -460,7 +467,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.1.1"}
+            "output_dir":str(OUTPUT),"version":"0.5.2"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -867,6 +874,7 @@ def apply_cover(pid:str,body:CoverRequest):
             try: compose(Image.new("RGB",(1080,1920)),hook,body.config.model_dump(),{"top":0,"middle":1,"bottom":2},body.keywords)
             except (ValueError,RuntimeError) as exc: raise HTTPException(422,str(exc))
         p["settings"].pop("smart_thumbnail",None)
+        p["settings"].pop("thumbnail_studio",None);p["thumbnail_revision"]=p.get("thumbnail_revision",0)+1
         p["settings"].update(cover_visual=body.config.model_dump(),hook_text=body.hook.strip(),cover_keywords=body.keywords,cover_index=body.index)
         return public(put(p))
 

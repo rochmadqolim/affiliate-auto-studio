@@ -52,7 +52,7 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
     assert checkbox.get_attribute("aria-pressed")=="true";checkbox.click()
     assert page.get_by_role("button",name="Render final").is_disabled()
     page.get_by_text("All changes saved",exact=True).wait_for()
-    project=next(p for p in projects if p["settings"]["content_mode"]=="sharing")
+    project=next(p for p in projects if p["settings"].get("content_mode","affiliate")=="sharing")
     state=get("/projects/"+project["id"]+"/subtitle-studio");assert not state["config"]["uppercase"]
     assert page.get_by_text("Font aktif: Oswald Bold (mendukung huruf kecil)").is_visible()
     assert page.locator(".studio-size-header").get_by_role("button",name="UPPERCASE").count()==1

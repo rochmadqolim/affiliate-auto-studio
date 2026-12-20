@@ -226,7 +226,7 @@ function App(){
   const colorPreview=colorLocked?'none':COLOR_FILTERS[draftColor]
   const currentProfile=p?matchProfile(configFrom(p.settings),savedColor,undefined,colorLocked):'custom'
   const showCover=()=>{videoRef.current?.pause();stopHookPreview();setCanvasMode('cover')}
-  const switchTab=(next:WorkspaceTab)=>{if(studioPending&&next!=='design'){notify('info','Tunggu penyimpanan subtitle designer.');return}setTab(next);if(next!=='design')setCanvasMode('video')}
+  const switchTab=(next:WorkspaceTab)=>{if(studioPending&&next!=='design'){notify('info','Tunggu penyimpanan Design Studio.');return}setTab(next);if(next!=='design')setCanvasMode('video')}
 
   const stopHookPreview=()=>{hookPreviewRef.current=null;setHookPreview(false)}
   const monitorHook=(video:HTMLVideoElement)=>{
@@ -289,7 +289,7 @@ function App(){
     if(p){setAsrModel(p.settings.model);setAsrVocabulary(p.settings.vocabulary??'');setAsrScript(p.settings.reference_script??'')}
   },[p?.id,p?.settings.model,p?.settings.vocabulary,p?.settings.reference_script])
   const replaceProject=(next:Project)=>{statusHistory.current.set(next.id,next.status);setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
-  const choose=(id:string|null)=>{if(studioPending){notify('info','Tunggu penyimpanan subtitle designer.');return}
+  const choose=(id:string|null)=>{if(studioPending){notify('info','Tunggu penyimpanan Design Studio.');return}
     if((dirty||configDirty||colorDirty||profileChoice)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
     setDrawerOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null
   }

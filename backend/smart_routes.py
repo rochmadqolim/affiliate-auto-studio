@@ -6,8 +6,8 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from typing import Literal
 from PIL import Image,ImageFont,ImageOps
-from engine import smart_thumbnail as st
-from engine.visual_fonts import fonts_dir,custom_fonts,font,font_path,FILES
+from engine import smart_thumbnail as st, thumbnail_studio as ts
+from engine.visual_fonts import fonts_dir,custom_fonts,font,font_path,FILES,shared_font_path
 from backend.daily_logging import LOG,measured
 from engine.output_naming import output_stem, attachment
 
@@ -20,6 +20,15 @@ class ThumbnailOptions(BaseModel):
     font:str=Field("",max_length=100)
     next_frame:bool=False
 
+
+class FontInstall(BaseModel):
+    family:str=Field(min_length=1,max_length=100)
+class StudioBody(BaseModel):
+    revision:int=Field(ge=0)
+    design:ts.StudioDesign|None=None
+    legacy:st.Design|None=None
+class StudioSource(ThumbnailOptions):
+    preset:ts.Preset="Triple Impact"
 
 def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK,DATA,MODELS):
     model=MODELS/"smart-thumbnail"/"u2net.onnx";tess=MODELS/"smart-thumbnail"/"tessdata"
@@ -50,7 +59,7 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
     def get_font(name:str):
         f=next((f for f in custom_fonts() if f["file"]==name),None)
         if not f:raise HTTPException(404,"Font tidak ditemukan")
-        return FileResponse(fonts_dir()/name,media_type="font/otf" if name.endswith(".otf") else "font/ttf")
+        return FileResponse(shared_font_path(name),media_type="font/otf" if name.endswith(".otf") else "font/ttf")
     @app.post("/api/fonts")
     def upload_font(file:UploadFile=File(...)):
         def action():
@@ -66,6 +75,11 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
             font_path.cache_clear();font.cache_clear()
             LOG.info("custom font imported family=%s",name);return custom_fonts()
         with VISUAL_LOCK:return call(action)
+    @app.get("/api/thumbnail-studio/fonts")
+    def thumbnail_fonts():return ts.font_catalog()
+    @app.post("/api/thumbnail-studio/fonts")
+    def thumbnail_font_install(body:FontInstall):
+        with VISUAL_LOCK:return call(lambda:ts.download_font(body.family))
     @app.get("/api/projects/{pid}/smart")
     def state(pid:str):
         p=get(pid);hook=hook_for(p);designs=st.presets(st.hook_options(hook)[0] if hook else "")
@@ -184,13 +198,13 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
         def action():
             p,root,video=project(pid);validate(p,d)
             image=st.render_project(root,video,d,model)
-            p["settings"]["smart_thumbnail"]=d.model_dump();put(p)
+            p["settings"]["smart_thumbnail"]=d.model_dump();p["settings"].pop("thumbnail_studio",None);p["thumbnail_revision"]=p.get("thumbnail_revision",0)+1;put(p)
             return {"image":st.data_uri(image)}
         with VISUAL_LOCK,LOCK,measured("smart_apply",pid):return call(action)
     @app.delete("/api/projects/{pid}/smart")
     def reset(pid:str):
         with VISUAL_LOCK,LOCK:
-            p,_,_=project(pid);p["settings"].pop("smart_thumbnail",None);put(p);return {"ok":True}
+            p,_,_=project(pid);p["settings"].pop("smart_thumbnail",None);p["settings"].pop("thumbnail_studio",None);p["thumbnail_revision"]=p.get("thumbnail_revision",0)+1;put(p);return {"ok":True}
     @app.post("/api/smart/templates")
     def save_template(d:st.Design):
         with VISUAL_LOCK:
@@ -199,3 +213,98 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
             # Never retain project-specific images or masks in global templates.
             template=d.model_copy(update={"source":"auto","time":0,"upload":"","mask":""}).model_dump()
             templates.append(template);tmp=store.with_suffix(".tmp");tmp.write_text(json.dumps(templates,ensure_ascii=False),encoding="utf-8");os.replace(tmp,store);return templates
+
+    def choose_source(p,root,video,body):
+        hook=body.hook.strip() or hook_for(p)
+        source,when,upload=body.source,body.time,body.upload
+        if body.next_frame or (source=="auto" and when is None):
+            ranked=ranked_for(p,hook)
+            if not ranked:raise ValueError("Frame video belum tersedia")
+            ix=next((i for i,r in enumerate(ranked) if when is not None and abs(r["time"]-when)<.051),-1)
+            source="auto";when=ranked[(ix+1)%len(ranked) if body.next_frame else 0]["time"];upload=""
+        src=st.Design(source=source,time=when or 0,upload=upload if source=="upload" else "")
+        validate(p,src)
+        im=st.source_image(root,video,src)
+        return dict(source=src.source,time=src.time,upload=src.upload,y=ts.face_position(im))
+    @app.get("/api/projects/{pid}/smart/studio")
+    def studio_state(pid:str):
+        p=get(pid);s=p["settings"];hook=hook_for(p)
+        return {"design":s.get("thumbnail_studio"),"legacy":s.get("smart_thumbnail"),"revision":p.get("thumbnail_revision",0),
+                "hook":hook,"hooks":st.hook_options(hook),"presets":ts.NAMES,"templates":load_templates(),"duration":p.get("duration") or 0,
+                "model_ready":model.is_file(),"fonts":ts.font_catalog()}
+    @app.post("/api/projects/{pid}/smart/studio/source")
+    def studio_source(pid:str,body:StudioSource):
+        with VISUAL_LOCK:
+            return call(lambda:choose_source(*project(pid),body))
+    @app.post("/api/projects/{pid}/smart/studio/options")
+    def studio_options(pid:str,body:StudioSource):
+        def action():
+            p,root,video=project(pid)
+            src=choose_source(p,root,video,body)
+            hook=body.hook.strip() or hook_for(p)
+            if not hook:raise ValueError("Isi hook thumbnail terlebih dahulu")
+            rows=[]
+            for name in ts.NAMES:
+                d=ts.make(name,hook,**src)
+                im=ts.render(root,video,d,model,preview_width=270)
+                rows.append({"design":d.model_dump(),"image":st.data_uri(im,True)})
+            return {"options":rows,"recommended":"Triple Impact" if len(hook.split())<=7 else "Editorial Classic",**src}
+        with VISUAL_LOCK,measured("thumbnail_studio_gallery",pid):return call(action)
+    @app.post("/api/projects/{pid}/smart/studio/preset")
+    def studio_preset(pid:str,body:StudioSource):
+        def action():
+            p,root,video=project(pid)
+            src=choose_source(p,root,video,body);d=ts.make(body.preset,body.hook,**src)
+            return d.model_dump()
+        with VISUAL_LOCK:return call(action)
+    @app.post("/api/projects/{pid}/smart/studio/asset")
+    def studio_asset(pid:str,file:UploadFile=File(...)):
+        def action():
+            _,root,_=project(pid)
+            raw=file.file.read(15*1024*1024+1)
+            if len(raw)>15*1024*1024:raise ValueError("Gambar maksimal 15 MB")
+            im=Image.open(io.BytesIO(raw))
+            if im.width*im.height>25_000_000:raise ValueError("Gambar terlalu besar")
+            im=ImageOps.exif_transpose(im).convert("RGBA");im.thumbnail((1920,1920),Image.Resampling.LANCZOS)
+            ident=uuid.uuid4().hex;im.save(root/(ident+".asset.png"))
+            return {"asset":ident}
+        with VISUAL_LOCK:return call(action)
+    def exact_design(body):
+        if (body.design is None)==(body.legacy is None):raise ValueError("Pilih satu desain thumbnail")
+        return body.design or body.legacy
+    def render_studio(root,video,d):
+        return ts.render(root,video,d,model) if isinstance(d,ts.StudioDesign) else st.render_project(root,video,d,model)
+    def compact_preview(root,video,d):
+        if isinstance(d,ts.StudioDesign):return ts.preview(root,video,d,model)
+        im=render_studio(root,video,d)
+        import base64
+        buf=io.BytesIO();im.resize((540,960),Image.Resampling.LANCZOS).save(buf,"JPEG",quality=87)
+        return "data:image/jpeg;base64,"+base64.b64encode(buf.getvalue()).decode()
+    @app.post("/api/projects/{pid}/smart/studio/preview")
+    def studio_preview(pid:str,body:StudioBody):
+        def action():
+            p,root,video=project(pid);d=exact_design(body);validate(p,d)
+            return {"image":compact_preview(root,video,d)}
+        with VISUAL_LOCK,measured("thumbnail_studio_preview",pid):return call(action)
+    @app.put("/api/projects/{pid}/smart/studio")
+    def studio_save(pid:str,body:StudioBody):
+        def action():
+            p,root,video=project(pid);d=exact_design(body);validate(p,d)
+            if p.get("thumbnail_revision",0)!=body.revision:raise HTTPException(409,"Thumbnail berubah di perangkat lain. Reload saved design.")
+            image=compact_preview(root,video,d)
+            if isinstance(d,ts.StudioDesign):p["settings"]["thumbnail_studio"]=d.model_dump()
+            else:
+                p["settings"]["smart_thumbnail"]=d.model_dump();p["settings"].pop("thumbnail_studio",None)
+            p["thumbnail_revision"]=body.revision+1;put(p)
+            return {"image":image,"revision":p["thumbnail_revision"]}
+        with VISUAL_LOCK,LOCK,measured("thumbnail_studio_save",pid):return call(action)
+    @app.post("/api/projects/{pid}/smart/studio/download")
+    def studio_download(pid:str,body:StudioBody):
+        def action():
+            p,root,video=project(pid);d=exact_design(body);validate(p,d)
+            if p.get("thumbnail_revision",0)!=body.revision:raise HTTPException(409,"Thumbnail berubah di perangkat lain. Reload saved design.")
+            key="thumbnail_studio" if isinstance(d,ts.StudioDesign) else "smart_thumbnail"
+            if p["settings"].get(key)!=d.model_dump() or (key=="smart_thumbnail" and p["settings"].get("thumbnail_studio")):raise HTTPException(409,"Simpan perubahan sebelum download")
+            name=output_stem(p["settings"])+"_thumbnail.jpg"
+            return Response(st.jpeg(render_studio(root,video,d)),media_type="image/jpeg",headers={"Content-Disposition":attachment(name),"Cache-Control":"no-store"})
+        with VISUAL_LOCK,measured("thumbnail_studio_download",pid):return call(action)

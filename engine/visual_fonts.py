@@ -23,12 +23,25 @@ def custom_fonts():
             if name and len(name)<=100 and not any(c in name for c in ",{}\\") and not any(ord(c)<32 for c in name):
                 result.append({"family":name,"file":path.name})
         except OSError:pass
+    # Editorial font originals live alongside the existing offline subtitle
+    # fonts. Only normal faces are exposed to the legacy picker.
+    root=Path(__file__).resolve().parent/"subtitle_fonts"/"editorial"
+    for path in sorted(root.glob("*-normal.ttf")):
+        try:
+            name=ImageFont.truetype(str(path),24).getname()[0]
+            if name not in {f["family"] for f in result}:result.insert(0,{"family":name,"file":path.name})
+        except OSError:pass
     return result
+
+def shared_font_path(name):
+    local=fonts_dir()/name
+    if local.is_file() and not local.is_symlink():return local
+    return Path(__file__).resolve().parent/"subtitle_fonts"/"editorial"/name
 
 @lru_cache(maxsize=64)
 def font_path(family,weight,italic):
     for item in custom_fonts():
-        if item["family"]==family:return str(fonts_dir()/item["file"])
+        if item["family"]==family:return str(shared_font_path(item["file"]))
     if family not in FILES:raise RuntimeError("Font tidak terdaftar: "+family)
     index=(1 if weight=="bold" else 0)+(2 if italic else 0)
     if os.name=="nt":

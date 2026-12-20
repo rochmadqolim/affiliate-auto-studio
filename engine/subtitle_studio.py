@@ -5,7 +5,7 @@ from typing import Literal
 import shutil, math
 from PIL import ImageFont
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from .visual_fonts import custom_fonts, fonts_dir
+from .visual_fonts import custom_fonts, fonts_dir, shared_font_path
 from .subtitle_visual import color
 
 ROOT=Path(__file__).resolve().parent/"subtitle_fonts"
@@ -53,7 +53,7 @@ def font_file(family,weight="regular"):
         if not path:raise ValueError("Font lokal tidak tersedia: "+family)
         return family,path
     custom=next((x for x in custom_fonts() if x["family"]==family),None)
-    if custom:return family,fonts_dir()/custom["file"]
+    if custom:return family,shared_font_path(custom["file"])
     raise ValueError("Font tidak tersedia: "+family)
 
 def font_info(family,weight="regular"):

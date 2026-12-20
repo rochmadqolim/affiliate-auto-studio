@@ -509,3 +509,50 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
 .studio051 .studio-uppercase[aria-pressed=true]{background:var(--accent-fill);border-color:var(--accent-line);color:var(--accent-on)}
 .studio051 .studio-uppercase:focus-visible{outline:2px solid var(--accent)}
 .studio051 .studio-case-info{color:var(--sub);font-size:11px;display:block;margin:4px 0}
+
+/* Smart Thumbnail Studio: one workspace preview, compact independent blocks. */
+.cover-studio{display:flex;flex-direction:column;gap:9px;min-width:0}
+.cover-studio .studio-tabs{margin:0}
+.cover-studio .cover-actions,.cover-studio .cover-inline{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cover-studio .cover-actions>button,.cover-studio .cover-actions>.cover-upload{flex:1;min-width:100px;white-space:normal}
+.cover-studio .cover-status,.cover-collection{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}
+.cover-collection select{max-width:65%;min-width:0}
+.cover-preset-grid{display:grid;grid-template-columns:repeat(5,minmax(78px,1fr));overflow-x:auto;gap:5px;padding:2px 2px 5px}
+.cover-preset-grid .simple-template-card{padding:4px;gap:4px}
+.cover-preset-image{aspect-ratio:9/12;max-height:132px;overflow:hidden;border-radius:4px;background:#27272b;display:grid;place-items:center}
+.cover-preset-image img{width:100%;height:100%;object-fit:contain;display:block}
+.cover-studio .cover-blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.cover-studio .cover-block{display:flex;flex-direction:column;gap:4px;min-width:0;text-align:left;padding:8px;border:1px solid var(--line);border-radius:7px;color:var(--text);background:var(--surface-raised)}
+.cover-block span{overflow-wrap:anywhere;font-size:12px;white-space:normal}
+.cover-block.selected,.cover-composition-grid .selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.cover-studio .simple-options{margin:0;padding:9px}
+.cover-studio .simple-options>summary{font-size:12px}
+.cover-studio .cover-inline .studio-check{font-size:12px;margin:0}
+.cover-studio .cover-composition-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cover-composition-grid button{white-space:normal}
+.cover-studio .cover-swatches{display:flex;gap:5px}
+.cover-swatches button{width:21px;height:21px;min-height:0;border-radius:50%;padding:0;border:1px solid var(--line-strong)}
+.cover-swatches button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px}
+.cover-studio .cover-font-catalog{max-height:160px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.cover-font-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.cover-font-row button{font-size:11px;padding:4px 8px}
+.cover-upload.disabled{opacity:.55;pointer-events:none}
+@media(max-width:420px){.cover-preset-grid{grid-template-columns:repeat(5,minmax(86px,1fr))}.cover-studio .cover-inline{gap:4px}.cover-studio .cover-inline .studio-check{font-size:11px}}
+/* Keep the preset and structure controls visible without a second preview. */
+.studio-cover-active.visual-studio{gap:6px}
+.workspace-pane .studio-cover-active .section-heading{margin-bottom:1px}
+.studio-cover-active .section-heading p{display:none}
+.cover-studio .cover-topbar{flex-wrap:wrap}
+.cover-topbar .cover-actions{flex:0 1 auto;margin-left:auto}
+.cover-topbar .cover-actions>button{padding:6px 9px;flex:0 1 auto;min-width:0;font-size:11px}
+.cover-studio .cover-collection select{padding:5px 8px;font-size:12px}
+.cover-studio .cover-preset-image{position:relative;aspect-ratio:auto;height:104px;max-height:none}
+.cover-studio .cover-preset-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cover-studio .cover-preset-grid .simple-template-card{justify-content:flex-start}
+.cover-studio .cover-preset-grid .simple-template-card strong{min-height:26px}
+.cover-studio .cover-blocks{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cover-studio .cover-block{padding:6px;gap:2px}
+.cover-studio .field{margin:2px 0;gap:4px}
+.cover-studio .field textarea{min-height:48px;padding:7px 9px}
+.cover-studio .simple-options{padding:7px}
+@media(max-width:420px){.cover-studio .cover-blocks{grid-template-columns:repeat(2,minmax(0,1fr))}.cover-topbar .cover-actions{margin-left:0;width:100%}.cover-topbar .cover-actions>button{flex:1}}
