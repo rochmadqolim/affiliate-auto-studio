@@ -84,69 +84,75 @@ function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file
   const [file,setFile]=useState<File|null>(null)
   const [over,setOver]=useState(false)
   const [advanced,setAdvanced]=useState(false)
+  const [script,setScript]=useState(false)
   const fileInput=useRef<HTMLInputElement>(null)
   const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>({...s,[k]:v}))
   useEffect(()=>{if(health?.models.length&&!health.models.includes(settings.model))setSettings(s=>({...s,model:health.models.includes('base')?'base':health.models[0]}))},[health?.models.join(',')])
-  return <form onSubmit={e=>{e.preventDefault();if(file&&settings.product.trim()&&settings.problem.trim())onCreate(file,settings)}} className="new-grid">
-    <div className="setup-main">
-      <section className="panel">
-        <div className="section-heading"><div className="section-icon"><Video size={20}/></div><div><h2>Source video</h2><p>Unggah rekaman mentah dari kamera.</p></div></div>
-        <input type="file" accept=".mp4,.mov,.mkv,.m4v,.webm,.avi" hidden ref={fileInput} onChange={e=>setFile(e.target.files?.[0]??null)}/>
-        <div role="button" tabIndex={0} onClick={()=>fileInput.current?.click()} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ')fileInput.current?.click()}} className={'drop-zone '+(over?'dragging':'')+(file?' chosen':'')} onDragOver={e=>{e.preventDefault();setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);setFile(e.dataTransfer.files[0]??null)}}>
-          <div className="upload-icon">{file?<Film size={28}/>:<Upload size={28}/>}</div>
-          {file?<><strong>{file.name}</strong><p>{(file.size/1024/1024).toFixed(1)} MB · Klik untuk mengganti</p><button className="text-btn" type="button" onClick={e=>{e.stopPropagation();setFile(null);if(fileInput.current)fileInput.current.value=''}}><X size={14}/> Hapus pilihan</button></>:<><strong>Drag & drop video di sini</strong><p>atau klik untuk memilih file</p><small>MP4, MOV, MKV, WEBM · Maksimal 2 GB</small></>}
+  const cutModes=[['off','Off','Pertahankan semua jeda.'],['natural','Natural','Potong jeda panjang, ritme tetap natural.'],['dynamic','Dynamic','Padatkan jeda lebih agresif.']] as const
+  const canSubmit=!!file&&!!settings.product.trim()&&!!settings.problem.trim()&&!working&&health?.ffmpeg!==false
+  return <form onSubmit={e=>{e.preventDefault();if(canSubmit&&file)onCreate(file,settings)}} className="new-canvas-form">
+    <div className="new-project-scroll canvas-scroll">
+      <div className="create-canvas">
+        <section className="panel source-panel" aria-labelledby="source-heading">
+          <div className="section-heading"><div className="section-icon"><Video size={20}/></div><div><h2 id="source-heading">Source video</h2><p>Rekaman mentah dari kamera</p></div></div>
+          <input type="file" accept=".mp4,.mov,.mkv,.m4v,.webm,.avi" hidden ref={fileInput} disabled={working} onChange={e=>{if(e.target.files?.[0])setFile(e.target.files[0])}}/>
+          <div className={'drop-zone '+(over?'dragging':'')+(file?' chosen':'')} onDragOver={e=>{e.preventDefault();if(!working)setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);if(!working&&e.dataTransfer.files[0])setFile(e.dataTransfer.files[0])}}>
+            <button type="button" className="source-select" disabled={working} onClick={()=>fileInput.current?.click()} aria-label={file?'Ganti source video':'Pilih source video'}>
+              <span className="upload-icon">{file?<Film size={28}/>:<Upload size={28}/>}</span>
+              {file?<><strong>{file.name}</strong><span>{(file.size/1024/1024).toFixed(1)} MB · Klik untuk mengganti</span></>:<><strong>Drag &amp; drop video di sini</strong><span>atau klik untuk memilih file</span><small>MP4, MOV, MKV, WEBM · Maksimal 2 GB</small></>}
+            </button>
+            {file&&<button className="text-btn" type="button" disabled={working} onClick={()=>{setFile(null);if(fileInput.current)fileInput.current.value=''}}><X size={14}/> Hapus pilihan</button>}
+          </div>
+          <div className="canvas-spec"><Monitor size={15}/><small>1080 × 1920 · 30 FPS</small><span className="aspect">9:16</span></div>
+        </section>
+        <section className="panel brief-panel" aria-labelledby="brief-heading">
+          <div className="section-heading"><div className="section-icon"><Sparkles size={20}/></div><div><h2 id="brief-heading">Content brief</h2><p>Konteks dan arah konten</p></div></div>
+          <label className="field">Nama produk<input required maxLength={100} disabled={working} placeholder="Contoh: Shampoo" value={settings.product} onChange={e=>set('product',e.target.value)}/></label>
+          <label className="field">Permasalahan produk<textarea required maxLength={500} rows={2} disabled={working} placeholder="Masalah yang ingin diselesaikan" value={settings.problem} onChange={e=>set('problem',e.target.value)}/></label>
+          <div className="field compact-choice-field"><span id="framework-label">Content framework</span><div className="canvas-choices" role="group" aria-labelledby="framework-label">{FRAMEWORKS.map(([key])=><button type="button" key={key} disabled={working} aria-pressed={key===settings.framework} onClick={()=>set('framework',key)} className={'canvas-choice '+(key===settings.framework?'selected':'')}>{key}</button>)}</div><small>{FRAMEWORKS.find(([key])=>key===settings.framework)?.[1]}</small></div>
+          <button type="button" className="canvas-disclosure script-disclosure" aria-expanded={script} aria-controls="reference-script" onClick={()=>setScript(v=>!v)}><Plus size={16} className={script?'script-plus-open':''}/><strong>Naskah referensi</strong><small>{settings.reference_script?'Terisi':'Opsional'}</small><ChevronDown size={15} className={script?'rotated':''}/></button>
+          <div id="reference-script" hidden={!script}>
+            <label className="field"><span className="sr-only">Naskah referensi (opsional)</span><textarea rows={4} maxLength={12000} disabled={working} value={settings.reference_script??''} placeholder="Tempel naskah referensi di sini" onChange={e=>set('reference_script',e.target.value)}/><small>Koreksi konservatif; improvisasi tetap dipertahankan.</small></label>
+          </div>
+          <fieldset className="canvas-cut"><legend><Scissors size={15}/> Smart Auto Cut</legend><div className="canvas-choices">{cutModes.map(([mode,label])=><label key={mode} className={'canvas-choice cut-choice '+(settings.cut_mode===mode?'selected':'')}><input type="radio" name="cut-mode" value={mode} checked={settings.cut_mode===mode} disabled={working} onChange={()=>setSettings(s=>({...s,cut_mode:mode,remove_silence:mode!=='off'}))}/><span>{label}</span></label>)}</div><small>{cutModes.find(([mode])=>mode===settings.cut_mode)?.[2]} Diproses sebelum transkripsi.</small></fieldset>
+        </section>
+      </div>
+      <section className="panel processing-panel">
+        <button type="button" className="canvas-disclosure processing-disclosure" aria-expanded={advanced} aria-controls="processing-fields" onClick={()=>setAdvanced(v=>!v)}><Settings2 size={19}/><span><strong>Pengaturan processing</strong><small>{ASR_MODELS.find(([m])=>m===settings.model)?.[1]??settings.model} · Unmirror {settings.unmirror?'ON':'OFF'} · {settings.normalize_audio?'Audio normalized':'Original audio'}</small></span><ChevronDown size={17} className={advanced?'rotated':''}/></button>
+        <div id="processing-fields" className="canvas-advanced" hidden={!advanced}>
+          <div className="compact-toggles"><Toggle label="Unmirror" description="Balik rekaman kamera depan" value={settings.unmirror} onChange={v=>set('unmirror',v)} disabled={working}/><Toggle label="Audio normalization" value={settings.normalize_audio} onChange={v=>set('normalize_audio',v)} disabled={working}/></div>
+          <div><label className="field">Whisper model<select disabled={working} value={settings.model} onChange={e=>set('model',e.target.value)}>{ASR_MODELS.map(([m,label])=><option key={m} value={m}>{label}{health?.models.includes(m)?' · tersedia':' · belum diunduh'}</option>)}</select></label><label className="field">Kosakata khusus (opsional)<textarea maxLength={300} rows={2} disabled={working} placeholder="Nama brand, nama produk, istilah Inggris dipisahkan koma" value={settings.vocabulary} onChange={e=>set('vocabulary',e.target.value)}/><small>Membantu model mengenali istilah; bukan naskah yang dipaksakan.</small></label></div>
         </div>
       </section>
-      <section className="panel">
-        <div className="section-heading"><div className="section-icon"><Sparkles size={20}/></div><div><h2>Content brief</h2><p>Berikan konteks untuk creative direction.</p></div></div>
-        <label className="field">Nama produk<input required maxLength={100} placeholder="Contoh: Parfum daily wear" value={settings.product} onChange={e=>set('product',e.target.value)}/></label>
-        <label className="field">Permasalahan produk<textarea required maxLength={500} rows={3} placeholder="Contoh: Aroma mudah hilang setelah beraktivitas." value={settings.problem} onChange={e=>set('problem',e.target.value)}/></label>
-        <label className="field">Hook thumbnail (opsional)<textarea maxLength={400} rows={3} placeholder="Kosongkan untuk menggunakan Hook: dari naskah referensi atau subtitle pertama" value={settings.hook_text??''} onChange={e=>set('hook_text',e.target.value)}/></label>
-        <div className="field">Content framework<div className="frameworks">{FRAMEWORKS.map(([key,detail])=><button type="button" key={key} onClick={()=>set('framework',key)} className={'framework '+(key===settings.framework?'active':'')}><strong>{key}</strong><span>{detail}</span>{key===settings.framework&&<Check size={15}/>}</button>)}</div></div>
-      </section>
+      {health&&!health.ffmpeg&&<div className="notice danger" role="alert"><AlertTriangle size={18}/> FFmpeg belum tersedia. Jalankan setup.bat.</div>}
+      {health&&!health.models.includes(settings.model)&&<div className="notice" role="status"><AlertTriangle size={18}/><span>Model {settings.model} belum tersedia. Jalankan download-model.bat {settings.model}.</span></div>}
     </div>
-    <div className="setup-side">
-      <section className="panel settings-panel">
-        <div className="section-heading"><div className="section-icon"><Settings2 size={20}/></div><div><h2>Editing settings</h2><p>Atur treatment video.</p></div></div>
-        <ProfilePicker before value={matchProfile(settings,settings.color_treatment??'natural',settings.cut_mode)} disabled={working} onChange={id=>{const {label,detail,...preset}=PROFILES[id];setSettings(old=>({...old,...preset,remove_silence:preset.cut_mode!=='off'}))}}/>
-        <fieldset className="smart-cut-setup">
-          <legend><Scissors size={16}/> Smart Auto Cut</legend>
-          {([
-            ['off','Off','Pertahankan semua jeda'],
-            ['natural','Natural','Potong jeda panjang, ritme tetap natural'],
-            ['dynamic','Dynamic','Padatkan jeda lebih agresif']
-          ] as const).map(([mode,label,detail])=><label key={mode} className={'cut-mode '+(settings.cut_mode===mode?'selected':'')}>
-            <input type="radio" name="cut-mode" value={mode} checked={settings.cut_mode===mode} disabled={working}
-              onChange={()=>setSettings(s=>({...s,cut_mode:mode,remove_silence:mode!=='off'}))}/>
-            <span><strong>{label}{mode==='natural'?' · Rekomendasi':''}</strong><small>{detail}</small></span>
-          </label>)}
-          <small>Diproses sebelum transkripsi. Pilihan tidak diubah setelah processing.</small>
-        </fieldset>
-        <div className="compact-toggles">
-          <Toggle label="Unmirror" description="Balik rekaman kamera depan" value={settings.unmirror} onChange={v=>set('unmirror',v)}/>
-          <Toggle label="Audio normalization" value={settings.normalize_audio} onChange={v=>set('normalize_audio',v)}/>
-        </div>
-        <button type="button" className="text-btn advanced" onClick={()=>setAdvanced(!advanced)}>Pengaturan lanjutan <ChevronDown size={16} className={advanced?'rotated':''}/></button>
-        {advanced&&<div className="advanced-fields">
-          <label className="field">Whisper model<select value={settings.model} onChange={e=>set('model',e.target.value)}>{ASR_MODELS.map(([m,label])=><option key={m} value={m}>{label}{health?.models.includes(m)?' · tersedia':' · belum diunduh'}</option>)}</select></label>
-          <label className="field">Kosakata khusus (opsional)<textarea maxLength={300} rows={2} placeholder="Nama brand, nama produk, istilah Inggris dipisahkan koma" value={settings.vocabulary} onChange={e=>set('vocabulary',e.target.value)}/><small>Membantu model mengenali istilah; bukan naskah yang dipaksakan.</small></label>
-<label className="field">Naskah referensi (opsional)<textarea rows={5} maxLength={12000} value={settings.reference_script??''} onChange={e=>set('reference_script',e.target.value)}/><small>Koreksi konservatif; improvisasi tetap dipertahankan.</small></label>
-        </div>}
-        <div className="separator"/>
-        <details className="advanced-fields"><summary>Customize render settings</summary><RenderOptions value={settings} health={health} onChange={v=>setSettings(s=>({...s,...v}))}/></details>
-      </section>
-      <section className="panel output-spec"><div className="spec-icon"><Monitor size={22}/></div><div><strong>Output portrait</strong><span>1080 × 1920 · 30 FPS · MP4</span></div><span className="aspect">9:16</span></section>
-      {health&&!health.ffmpeg&&<div className="notice danger"><AlertTriangle size={18}/> FFmpeg belum tersedia. Jalankan setup.bat.</div>}
-      {health&&!health.models.includes(settings.model)&&<div className="notice"><AlertTriangle size={18}/> Model {settings.model} belum tersedia. Jalankan download-model.bat {settings.model}.</div>}
-      <button className="primary large" disabled={!file||!settings.product.trim()||!settings.problem.trim()||working||health?.ffmpeg===false} type="submit">{working?<LoaderCircle className="spin" size={18}/>:<Sparkles size={18}/>} {working?'Mengunggah video…':'Mulai processing'}<ArrowRight size={18}/></button>
-    </div>
+    <footer className="canvas-footer"><div className="footer-status"><strong><HardDrive size={15}/> Local processing</strong><small>MP4 · Portrait · 1080p</small></div><button className="primary canvas-submit" disabled={!canSubmit} type="submit">{working?<LoaderCircle className="spin" size={18}/>:<Sparkles size={18}/>} {working?'Mengunggah video…':'Mulai processing'}<ArrowRight size={18}/></button></footer>
   </form>
 }
 function App(){
   const [appearance,setAppearance]=useAppearance()
   const notify=useToast()
   const [tab,setTab]=useState<WorkspaceTab>('review')
-  const [sidebarCollapsed,setSidebarCollapsed]=useState(false)
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width:1100px)').matches)
+  const [mobile,setMobile]=useState(()=>window.matchMedia('(max-width:650px)').matches)
+  const [drawerOpen,setDrawerOpen]=useState(false)
+  const mobileMenu=useRef<HTMLButtonElement>(null)
+  const drawerClose=useRef<HTMLButtonElement>(null)
+  useEffect(()=>{
+    const narrow=window.matchMedia('(max-width:650px)'), compact=window.matchMedia('(max-width:1100px)')
+    const onMobile=()=>{setMobile(narrow.matches);setDrawerOpen(false)}
+    const onCompact=()=>setSidebarCollapsed(compact.matches)
+    narrow.addEventListener('change',onMobile);compact.addEventListener('change',onCompact)
+    return()=>{narrow.removeEventListener('change',onMobile);compact.removeEventListener('change',onCompact)}
+  },[])
+  useEffect(()=>{
+    if(!drawerOpen||!mobile)return
+    drawerClose.current?.focus()
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){setDrawerOpen(false);requestAnimationFrame(()=>mobileMenu.current?.focus())}}
+    window.addEventListener('keydown',close)
+    return()=>window.removeEventListener('keydown',close)
+  },[drawerOpen,mobile])
   const [canvasMode,setCanvasMode]=useState<'video'|'cover'>('video')
   const [coverPicture,setCoverPicture]=useState('')
   const [designProject,setDesignProject]=useState<string|null>(null)
@@ -265,7 +271,7 @@ function App(){
   const replaceProject=(next:Project)=>{statusHistory.current.set(next.id,next.status);setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
   const choose=(id:string|null)=>{
     if((dirty||configDirty||colorDirty||profileChoice)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
-    setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null
+    setDrawerOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null
   }
   useEffect(()=>{
     const dialog=deleteDialog.current
@@ -384,8 +390,10 @@ function App(){
   const activeWord=currentCue&&renderConfig.caption_mode==='word'?activeWordIndex(currentCue,currentTime):-1
   const stages=[{label:'Preprocessing',icon:Scissors},{label:'Transkripsi',icon:AudioLines},{label:'Review',icon:Captions},{label:'Rendering',icon:Film}]
   const stageIndex=p?(['prepare','transcribe','review','render','done'].indexOf(p.stage)):0
-  return <div className={'app workspace-shell '+(p?'project-workspace ':'new-workspace ')+(sidebarCollapsed?'sidebar-collapsed':'')}>
-    <aside className="sidebar">
+  return <div className={'app workspace-shell '+(p?'project-workspace ':'new-workspace ')+(!mobile&&sidebarCollapsed?'sidebar-collapsed':'')+(mobile&&drawerOpen?' mobile-drawer-open':'')}>
+    {mobile&&drawerOpen&&<button type="button" className="drawer-scrim" aria-label="Tutup menu" onClick={()=>{setDrawerOpen(false);requestAnimationFrame(()=>mobileMenu.current?.focus())}}/>}
+    <aside className="sidebar" id="studio-sidebar" aria-label="Project navigation" inert={mobile&&!drawerOpen}>
+      {mobile&&<button type="button" ref={drawerClose} className="drawer-close icon-btn" aria-label="Tutup sidebar" onClick={()=>{setDrawerOpen(false);requestAnimationFrame(()=>mobileMenu.current?.focus())}}><X size={20}/></button>}
       <button className="sidebar-toggle icon-btn" title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} aria-label={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} onClick={()=>setSidebarCollapsed(x=>!x)}>{sidebarCollapsed?<PanelLeftOpen size={19}/>:<PanelLeftClose size={19}/>}</button>
       <div className="brand"><div className="brand-mark"><Clapperboard size={24}/></div><div><strong>Affiliate</strong><span>Auto Studio</span></div></div>
       <button className={'new-button '+(!selected?'selected':'')} disabled={working} aria-label="Project baru" onClick={()=>choose(null)}><Plus size={19}/><span>Project baru</span></button>
@@ -398,10 +406,10 @@ function App(){
           </button>
           <button type="button" className="project-trash icon-btn" title={busy(item)?'Project sedang diproses':'Hapus '+item.settings.product} aria-label={'Hapus project '+item.settings.product} disabled={working||busy(item)||deleting} onClick={()=>openDelete(item)}><Trash2 size={15}/></button>
         </div>)}</div>
-      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.4.3'} · Offline-first</small></div>
+      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.4.4'} · Offline-first</small></div>
     </aside>
-    <main className="main">
-      <header className="topbar"><div><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten. Studio akan mengurus editing.'}</p></div><div className="header-right">{p?<Badge p={p}/>:<span className="local-tag"><HardDrive size={15}/> Local processing</span>}<AppearanceToolbar value={appearance} onChange={setAppearance}/></div></header>
+    <main className="main" inert={mobile&&drawerOpen}>
+      <header className="topbar">{mobile&&<button type="button" ref={mobileMenu} className="mobile-menu icon-btn" aria-label="Buka sidebar" aria-controls="studio-sidebar" aria-expanded={drawerOpen} onClick={()=>setDrawerOpen(true)}><PanelLeftOpen size={22}/></button>}<div className="topbar-title"><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten.'}</p></div><div className="header-right">{p&&<Badge p={p}/>}<AppearanceToolbar value={appearance} onChange={setAppearance}/></div></header>
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
         <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{deleteTarget?.settings.product}</p></div></div>
         <p>Video sumber, preview, subtitle, dan data project akan dihapus permanen dari Studio.</p>
@@ -410,7 +418,7 @@ function App(){
         {deleteTarget&&busy(deleteTarget)&&<p className="delete-warning">Project sedang diproses. Tunggu hingga selesai.</p>}
         <div className="delete-actions"><button className="secondary" autoFocus disabled={deleting} onClick={()=>setDeleteOpen(false)}>Batal</button><button className="delete-confirm" disabled={deleting||working||!deleteTarget||busy(deleteTarget)} onClick={()=>void deleteProject()}>{deleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {deleting?'Menghapus…':'Hapus permanen'}</button></div>
       </dialog>
-      {!p?<div className="new-project-scroll"><NewProject health={health} onCreate={create} working={working}/></div>:<>
+      {!p?<NewProject health={health} onCreate={create} working={working}/>:<>
         <div className="steps">{stages.map(({label,icon:Icon},i)=><div key={label} className={'step '+(stageIndex>=i?'current':'')+(stageIndex>i?' complete':'')}><div className="step-icon">{stageIndex>i?<Check size={15}/>:<Icon size={17}/>}</div><span>{label}</span>{i!==3&&<div className="step-line"/>}</div>)}</div>
         {isBusy&&<section className="panel progress-card"><div className="progress-head"><div className="working-icon"><LoaderCircle className="spin" size={25}/></div><div><h2>{p.message}</h2><p>Proses berlangsung di laptop. Biarkan server tetap berjalan.</p></div><strong>{p.progress}%</strong></div><div className="progress-track"><div style={{width:p.progress+'%'}}/></div></section>}
         {p.error&&<div className="notice danger"><AlertTriangle size={19}/><div><strong>Proses mengalami kendala</strong><p>{p.message}</p>{['prepare','transcribe'].includes(p.stage)&&!p.cues.length&&<button className="secondary" disabled={working} onClick={()=>action(()=>api('/projects/'+p.id+'/retry',{method:'POST'}))}><RotateCcw size={15}/> Coba lagi</button>}</div></div>}

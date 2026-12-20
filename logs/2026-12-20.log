@@ -359,3 +359,40 @@
 2026-12-20 13:19:43 [INFO] stage=smart_options project=774566723f374c8ba29ff5a6a4fbc4e3 job=ec0807b469b24e32b6f446ab3aa017e7 event=start
 2026-12-20 13:19:43 [INFO] stage=smart_options project=774566723f374c8ba29ff5a6a4fbc4e3 job=ec0807b469b24e32b6f446ab3aa017e7 elapsed_ms=876.6 backend_cpu_ms=781.2 backend_rss_mib=98.3
 2026-12-20 13:27:16 [INFO] system event=shutdown
+2026-12-20 13:32:04 [INFO] system event=start version=0.4.3 logical_cpus=12
+2026-12-20 13:32:25 [INFO] stage=subtitle_overlay project=774566723f374c8ba29ff5a6a4fbc4e3 job=3647b1086d8348748adc3bce15b146f9 event=start
+2026-12-20 13:32:25 [INFO] stage=subtitle_overlay project=774566723f374c8ba29ff5a6a4fbc4e3 job=3647b1086d8348748adc3bce15b146f9 elapsed_ms=49.3 backend_cpu_ms=15.6 backend_rss_mib=95.4
+2026-12-20 13:35:49 [INFO] stage=subtitle_overlay project=774566723f374c8ba29ff5a6a4fbc4e3 job=95a79cada3b448b48b34de4b70e419fa event=start
+2026-12-20 13:35:49 [INFO] stage=subtitle_overlay project=774566723f374c8ba29ff5a6a4fbc4e3 job=95a79cada3b448b48b34de4b70e419fa elapsed_ms=39.1 backend_cpu_ms=31.2 backend_rss_mib=101.6
+2026-12-20 13:36:01 [INFO] stage=smart_options project=774566723f374c8ba29ff5a6a4fbc4e3 job=34346e845a8b489f8834203077a2f072 event=start
+2026-12-20 13:36:02 [INFO] stage=smart_options project=774566723f374c8ba29ff5a6a4fbc4e3 job=34346e845a8b489f8834203077a2f072 elapsed_ms=954.9 backend_cpu_ms=812.5 backend_rss_mib=99.8
+2026-12-20 14:05:36 [INFO] system event=shutdown
+2026-12-20 14:06:59 [INFO] system event=start version=0.4.4 logical_cpus=12
+2026-12-20 14:08:55 [INFO] stage=subtitle_overlay project=774566723f374c8ba29ff5a6a4fbc4e3 job=8dd09c9826ea477f80b4590701da4c39 event=start
+2026-12-20 14:08:55 [INFO] stage=subtitle_overlay project=774566723f374c8ba29ff5a6a4fbc4e3 job=8dd09c9826ea477f80b4590701da4c39 elapsed_ms=94.4 backend_cpu_ms=109.4 backend_rss_mib=95.0
+2026-12-20 14:09:45 [INFO] stage=preprocess project=cffef3921785408585dc0255b8d43377 job=d7ea5617ca924dc596ac3668470f98d5 event=start
+2026-12-20 14:10:15 [INFO] stage=subtitle_overlay project=cffef3921785408585dc0255b8d43377 job=e462d09cf318427f8fd3966d408d1e18 event=start
+2026-12-20 14:10:15 [INFO] stage=subtitle_overlay project=cffef3921785408585dc0255b8d43377 job=e462d09cf318427f8fd3966d408d1e18 elapsed_ms=0.6 backend_cpu_ms=0.0 backend_rss_mib=105.3
+2026-12-20 14:10:15 [INFO] stage=preprocess project=cffef3921785408585dc0255b8d43377 job=d7ea5617ca924dc596ac3668470f98d5 elapsed_ms=30728.1 backend_cpu_ms=2109.4 backend_rss_mib=105.5
+2026-12-20 14:10:16 [INFO] prepared project=cffef3921785408585dc0255b8d43377 duration_s=25.100 bytes=10631248
+2026-12-20 14:10:17 [INFO] stage=transcription project=cffef3921785408585dc0255b8d43377 job=509ae7544c774f99861b23a026354b3b event=start
+2026-12-20 14:10:32 [INFO] stage=transcription project=cffef3921785408585dc0255b8d43377 job=509ae7544c774f99861b23a026354b3b elapsed_ms=15445.6 backend_cpu_ms=36453.1 backend_rss_mib=149.4
+2026-12-20 14:10:32 [INFO] transcription project=cffef3921785408585dc0255b8d43377 model=base cues=15
+2026-12-20 14:10:33 [INFO] stage=subtitle_overlay project=cffef3921785408585dc0255b8d43377 job=7ed62520a5494f868c2bf78851854781 event=start
+2026-12-20 14:10:33 [INFO] stage=subtitle_overlay project=cffef3921785408585dc0255b8d43377 job=7ed62520a5494f868c2bf78851854781 elapsed_ms=65.9 backend_cpu_ms=62.5 backend_rss_mib=150.1
+2026-12-20 14:10:50 [INFO] stage=smart_options project=cffef3921785408585dc0255b8d43377 job=2bfc80ab9b7c48b2b4a42c29d367c457 event=start
+2026-12-20 14:11:15 [INFO] stage=smart_options project=cffef3921785408585dc0255b8d43377 job=2bfc80ab9b7c48b2b4a42c29d367c457 elapsed_ms=24193.2 backend_cpu_ms=4062.5 backend_rss_mib=157.7
+2026-12-20 14:11:48 [INFO] stage=smart_options project=cffef3921785408585dc0255b8d43377 job=7dc6bec0213c4d39b6d4428d81bb0aa2 event=start
+2026-12-20 14:11:49 [INFO] stage=smart_options project=cffef3921785408585dc0255b8d43377 job=7dc6bec0213c4d39b6d4428d81bb0aa2 elapsed_ms=779.9 backend_cpu_ms=750.0 backend_rss_mib=166.6
+2026-12-20 14:11:55 [INFO] stage=cover_render project=cffef3921785408585dc0255b8d43377 job=27e7c7c6099f492185a3f758e06ad7de event=start
+2026-12-20 14:11:57 [INFO] stage=cover_render project=cffef3921785408585dc0255b8d43377 job=27e7c7c6099f492185a3f758e06ad7de elapsed_ms=2256.3 backend_cpu_ms=453.1 backend_rss_mib=171.1
+2026-12-20 14:11:57 [INFO] stage=final_render project=cffef3921785408585dc0255b8d43377 job=bd71e871fdb74717ae10f4d2c82d0bda event=start
+2026-12-20 14:12:42 [INFO] stage=final_render project=cffef3921785408585dc0255b8d43377 job=bd71e871fdb74717ae10f4d2c82d0bda elapsed_ms=44529.6 backend_cpu_ms=2375.0 backend_rss_mib=170.4
+2026-12-20 14:12:42 [INFO] render output project=cffef3921785408585dc0255b8d43377 bytes=10424922 duration_s=25.100
+2026-12-20 14:13:09 [INFO] stage=delete_project project=774566723f374c8ba29ff5a6a4fbc4e3 job=e6f1a7f7dc4b40e3bd9fdb0279c8ae4a event=start
+2026-12-20 14:13:09 [INFO] delete stage project=774566723f374c8ba29ff5a6a4fbc4e3 original=D:\AffiliateAutoStudio-v0.1.0\projects\774566723f374c8ba29ff5a6a4fbc4e3 staged=D:\AffiliateAutoStudio-v0.1.0\projects\.aas-delete-6d24c95aec3c4a66977fc58ba92cec47
+2026-12-20 14:13:09 [INFO] delete stage project=774566723f374c8ba29ff5a6a4fbc4e3 original=D:\AffiliateAutoStudio-v0.1.0\output\Shampoo_AIDA_20261220_124225 staged=D:\AffiliateAutoStudio-v0.1.0\output\.aas-delete-3fc76de960d54095be08dc74d0bd281d
+2026-12-20 14:13:09 [INFO] delete stage project=774566723f374c8ba29ff5a6a4fbc4e3 original=D:\AffiliateAutoStudio-v0.1.0\output\Shampoo_AIDA_20261220_124448 staged=D:\AffiliateAutoStudio-v0.1.0\output\.aas-delete-5785f23ba14443839ec22af2dbfad21e
+2026-12-20 14:13:10 [INFO] delete complete project=774566723f374c8ba29ff5a6a4fbc4e3 delete_outputs=True folders=3 cleanup_pending=0
+2026-12-20 14:13:10 [INFO] stage=delete_project project=774566723f374c8ba29ff5a6a4fbc4e3 job=e6f1a7f7dc4b40e3bd9fdb0279c8ae4a elapsed_ms=564.0 backend_cpu_ms=156.2 backend_rss_mib=157.9
+2026-12-20 14:20:36 [INFO] system event=shutdown

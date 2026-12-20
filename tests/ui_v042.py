@@ -35,10 +35,10 @@ try:
         page=browser.new_page(viewport={"width":1366,"height":768},permissions=["clipboard-read","clipboard-write"])
         errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
         page.goto("http://127.0.0.1:8765")
-        page.get_by_role("button",name="Unrendered Shampoo · PAS").click()
+        page.get_by_role("button",name="Unrendered Shampoo · PAS",exact=True).click()
         page.get_by_role("button",name="Exports").click()
         assert page.locator(".smart-caption").count()==0
-        page.get_by_role("button",name="Rendered Shampoo · PAS").click()
+        page.get_by_role("button",name="Rendered Shampoo · PAS",exact=True).click()
         page.get_by_role("button",name="Exports").click()
         first=page.get_by_label("Caption 1 dan hashtag")
         second=page.get_by_label("Caption 2 dan hashtag")
@@ -54,7 +54,7 @@ try:
         page.get_by_role("button",name="Review",exact=True).click()
         page.wait_for_function("document.querySelector('.caption-status')?.textContent==='Tersimpan di project'")
         page.reload()
-        page.get_by_role("button",name="Rendered Shampoo · PAS").click()
+        page.get_by_role("button",name="Rendered Shampoo · PAS",exact=True).click()
         page.get_by_role("button",name="Exports").click()
         first.wait_for();assert first.input_value()=="Caption manual\n\n#Shampoo"
         assert second.input_value()==other
