@@ -186,8 +186,13 @@ Style: Accent,{style["font"]},55,{color},{color},&H00120F16,&H50120F16,-1,-1,0,0
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    studio=settings.get("subtitle_studio")
     visual=settings.get("subtitle_visual")
-    if visual:
+    if studio:
+        from .subtitle_studio import rows, StudioStyle, emit
+        studio=StudioStyle.model_validate(studio)
+        header=header.replace("\n[Events]",rows(studio)+"\n[Events]")
+    elif visual:
         from .subtitle_visual import style_rows, emit_visual
         header=header.replace("\n[Events]",style_rows(visual)+"\n[Events]")
     lines=[]
@@ -195,6 +200,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if round(end*100)>round(start*100):
             lines.append(f"Dialogue: {layer},{ass_stamp(start)},{ass_stamp(end)},{sty},,0,0,0,,{text}\n")
     for c in direction["captions"]:
+        if studio:
+            emit(c,studio,event)
+            continue
         if visual:
             emit_visual(c,visual,event)
             continue
@@ -254,7 +262,10 @@ def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
     from .visual_fonts import custom_fonts, fonts_dir
     import shutil
     custom=next((item for item in custom_fonts() if item["family"]==(settings.get("subtitle_visual") or {}).get("font")),None)
-    if custom:
+    from .subtitle_studio import stage_font
+    if stage_font(settings,out):
+        vf[-1]+=":fontsdir=fonts"
+    elif custom:
         (out/"fonts").mkdir(exist_ok=True)
         shutil.copy2(fonts_dir()/custom["file"],out/"fonts"/custom["file"])
         vf[-1]+=":fontsdir=fonts"

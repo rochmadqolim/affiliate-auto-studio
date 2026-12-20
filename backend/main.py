@@ -16,7 +16,7 @@ from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_te
 from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
 from engine.smart_color import ColorTreatment, state as color_state
-from engine import sharing
+from engine import sharing, subtitle_studio as studio
 from engine.smart_audio import state as audio_state
 from engine.output_naming import output_stem
 from engine.smart_caption import ensure as ensure_caption
@@ -38,6 +38,7 @@ MODELS=Path(os.getenv("AAS_MODELS_DIR",str(DATA/"models"))).resolve()
 DIST=ROOT/"frontend"/"dist"
 DB=DATA/"studio.sqlite3"
 TEMPLATES=TemplateStore(DATA/"visual_templates.json")
+
 VISUAL_LOCK=RLock()
 LOG_HANDLER=configure(DATA/"logs")
 for p in (PROJECTS,OUTPUT,MUSIC,MODELS):
@@ -122,6 +123,7 @@ class RenderProfile(BaseModel):
 
 class Approval(BaseModel):
     revision: int=Field(ge=0)
+    visual_revision: int|None=None
 
 class Retranscribe(BaseModel):
     revision: int=Field(ge=0)
@@ -403,12 +405,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.5.0 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.0",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.1",lifespan=lifespan)
 # app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 app.add_middleware(
     TrustedHostMiddleware,
@@ -458,7 +460,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.0"}
+            "output_dir":str(OUTPUT),"version":"0.5.1"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -515,6 +517,7 @@ def create_project(config:str=Form(...),video:UploadFile=File(...)):
     settings=s.model_dump()
     settings["cover_visual"]=TEMPLATES.default("cover") or CoverStyle().model_dump()
     settings["subtitle_visual"]=TEMPLATES.active_subtitle_default()
+    settings["subtitle_studio"]=studio.default_style(sharing.is_sharing(settings))
     p=put({"id":pid,"created_at":now(),"settings":settings,"original_name":video.filename,
            "original_file":name,"status":"queued","stage":"prepare","progress":0,"message":"Dalam antrean",
            "error":None,"duration":None,"cues":[],"revision":0,"approved_revision":None,"subtitle_source":None,"outputs":[]})
@@ -723,6 +726,8 @@ def sharing_profile(pid:str,body:SharingRenderProfile):
 def start_render(pid:str,body:Approval):
     with LOCK:
         p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
+        if body.visual_revision is not None and body.visual_revision!=p.get("visual_revision",0):
+            raise HTTPException(409,"Style subtitle berubah. Muat ulang project sebelum render.")
         if not p["cues"] or p["approved_revision"]!=p["revision"]:
             raise HTTPException(409,"Setujui versi subtitle terbaru sebelum render.")
         resolve_music(p["settings"]["music"])
@@ -893,6 +898,7 @@ def apply_subtitle(pid:str,body:SubtitleRequest):
         p=get(pid); ensure_idle(p)
         if sharing.is_sharing(p["settings"]):
             raise HTTPException(409,"Subtitle dinamis mengikuti profil Sharing.")
+        p["settings"].pop("subtitle_studio",None)
         p["settings"]["subtitle_visual"]=body.config.model_dump() if body.config else None
         p["visual_revision"]=p.get("visual_revision",0)+1
         # Validate the full timeline before committing; no FFmpeg execution.
@@ -902,6 +908,57 @@ def apply_subtitle(pid:str,body:SubtitleRequest):
         except (ValueError,RuntimeError) as exc:
             raise HTTPException(422,str(exc))
         LOG.info("subtitle apply project=%s visual_revision=%s subtitle_revision=%s effect=%s",pid,p["visual_revision"],p["revision"],body.config.effect if body.config else "legacy")
+        return {**public(put(p)),"subtitle_overlay":overlay}
+
+# New storage/API is intentionally independent of the legacy visual schema.
+class StudioRequest(BaseModel):
+    config: studio.StudioStyle
+    visual_revision: int|None=None
+
+def studio_catalog():
+    return {"templates":[{**t,"ass":studio.build(studio.SAMPLE,t["config"]),
+             "font_info":studio.font_info(t["config"]["font"],t["config"]["weight"])} for t in studio.PRESETS],
+            "fonts":[studio.font_info(f,w) for f,w in studio.BUNDLED]}
+
+@app.get("/api/subtitle-studio/catalog")
+def subtitle_studio_catalog():
+    return JSONResponse(studio_catalog(),headers={"Cache-Control":"no-store"})
+
+@app.get("/api/subtitle-studio/fonts/{name}")
+def subtitle_studio_font(name:str):
+    path=next((p for p in studio.BUNDLED.values() if p.name==name),None)
+    if path is None:raise HTTPException(404,"Font tidak ditemukan")
+    return FileResponse(path,media_type="font/ttf")
+
+@app.post("/api/subtitle-studio/sample")
+def subtitle_studio_sample(body:StudioRequest):
+    try:return {"ass":studio.build(studio.SAMPLE,body.config.model_dump())}
+    except (ValueError,RuntimeError) as exc:raise HTTPException(422,str(exc))
+
+@app.post("/api/projects/{pid}/subtitle-studio/overlay")
+def subtitle_studio_draft(pid:str,body:StudioRequest):
+    p=get(pid)
+    p["settings"]["subtitle_studio"]=body.config.model_dump()
+    try:return subtitle_overlay_data(p)
+    except (ValueError,RuntimeError) as exc:raise HTTPException(422,str(exc))
+
+@app.get("/api/projects/{pid}/subtitle-studio")
+def subtitle_studio_state(pid:str):
+    p=get(pid)
+    config=p["settings"].get("subtitle_studio")
+    return {"config":config,"visual_revision":p.get("visual_revision",0),
+            "legacy":config is None}
+
+@app.put("/api/projects/{pid}/subtitle-studio")
+def subtitle_studio_apply(pid:str,body:StudioRequest):
+    with LOCK:
+        p=get(pid);ensure_idle(p)
+        if body.visual_revision is not None and body.visual_revision!=p.get("visual_revision",0):
+            raise HTTPException(409,"Visual revision berubah. Muat ulang project.")
+        p["settings"]["subtitle_studio"]=body.config.model_dump()
+        p["visual_revision"]=p.get("visual_revision",0)+1
+        try:overlay=subtitle_overlay_data(p)
+        except (ValueError,RuntimeError) as exc:raise HTTPException(422,str(exc))
         return {**public(put(p)),"subtitle_overlay":overlay}
 
 @app.post("/api/projects/{pid}/visuals/cover-preview")
@@ -934,7 +991,9 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
     if body.applied and body.visual_revision!=p.get("visual_revision",0):
         raise HTTPException(409,"Visual revision berubah. Apply ulang.")
     s=dict(p["settings"])
-    if not body.applied:s["subtitle_visual"]=body.config.model_dump() if body.config else None
+    if not body.applied:
+        s.pop("subtitle_studio",None)
+        s["subtitle_visual"]=body.config.model_dump() if body.config else None
     if sharing.is_sharing(s):
         d=sharing.plan(prepared,sharing.analyze(p["cues"],s,p["duration"]),s,MODELS)
     else:
@@ -951,6 +1010,7 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
         ass=sharing.build_ass(d,s) if sharing.is_sharing(s) else build_ass(d,s)
         filters=sharing.video_filters(d,s) if sharing.is_sharing(s) else video_filters(d,s)
         (temp/"motion.ass").write_text(ass,encoding="utf-8")
+        if studio.stage_font(s,temp):filters[-1]+=":fontsdir=fonts"
         cmd=[binary("ffmpeg"),"-hide_banner","-loglevel","error","-y","-filter_threads","2","-i",str(prepared.resolve()),
              "-vf",",".join(filters+["scale=360:640"]),"-ss",str(start),"-t",str(length),
              "-map","0:v:0","-map","0:a:0","-c:v","libx264","-threads","2","-preset","ultrafast","-pix_fmt","yuv420p",

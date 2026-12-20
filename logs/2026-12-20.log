@@ -427,3 +427,6 @@
 2026-12-20 15:44:18 [INFO] transcription project=553f9d3db1d44e7d93c5b101573c1afe model=base cues=48
 2026-12-20 15:44:19 [INFO] stage=subtitle_overlay project=553f9d3db1d44e7d93c5b101573c1afe job=4be29e539eb1468c84fab333cab2cb9d event=start
 2026-12-20 15:44:19 [INFO] stage=subtitle_overlay project=553f9d3db1d44e7d93c5b101573c1afe job=4be29e539eb1468c84fab333cab2cb9d elapsed_ms=5.8 backend_cpu_ms=0.0 backend_rss_mib=173.8
+2026-12-20 16:22:27 [INFO] stage=subtitle_overlay project=be800959754b4eb5a0ce4f7667d67388 job=024a428e96cd4230aec636d1a83f0678 event=start
+2026-12-20 16:22:28 [INFO] stage=subtitle_overlay project=be800959754b4eb5a0ce4f7667d67388 job=024a428e96cd4230aec636d1a83f0678 elapsed_ms=207.3 backend_cpu_ms=156.2 backend_rss_mib=61.6
+2026-12-20 18:33:28 [INFO] system event=shutdown

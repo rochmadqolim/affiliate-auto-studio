@@ -227,6 +227,9 @@ def plan(prepared, direction, settings, model_dir=None):
             "grade":p["grade"],"grade_correction":grade_correction(prepared,direction["duration"])}
 
 def build_ass(direction, settings):
+    if settings.get("subtitle_studio"):
+        from .subtitle_studio import build
+        return build(direction["captions"],settings["subtitle_studio"])
     from .creative import ass_stamp, safe_text, wrap_tags, word_intervals
     p=profile(settings)
     # Single caption lane; editorial cards use their own type hierarchy.
@@ -353,7 +356,10 @@ def render(prepared, out, direction, settings, total, music, progress, model_dir
     if music and direction["smart_audio"]["music_active"]:
         args += ["-stream_loop","-1","-i",str(music.resolve())]; music_index=1
     graph,audio,_=filter_graph("[0:a:0]",music_index,settings,total)
-    graph += ["[0:v:0]"+",".join(video_filters(direction,settings))+"[v]"]
+    filters=video_filters(direction,settings)
+    from .subtitle_studio import stage_font
+    if stage_font(settings,out):filters[-1]+=":fontsdir=fonts"
+    graph += ["[0:v:0]"+",".join(filters)+"[v]"]
     run_ffmpeg(args+["-filter_complex",";".join(graph),"-map","[v]","-map",audio,"-t",f"{total:.6f}",*encode_video(),"final.tmp.mp4"],
         out,total,progress,"Rendering Sharing")
     final=out/"final.mp4"

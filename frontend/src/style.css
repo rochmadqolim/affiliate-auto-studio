@@ -479,3 +479,26 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
 .source-head .content-mode-bar{flex-shrink:0}
 @media(min-width:961px) and (max-height:680px){.source-head{margin-bottom:8px}.source-head .section-heading{margin-bottom:0}.source-head .mode-choice{padding:4px 9px;font-size:12px}}
 @media(max-width:650px){.source-head{flex-direction:column;gap:9px;margin-bottom:10px}.source-head .section-heading{margin-bottom:0}}
+
+/* v0.5.1 unified compact inspector; use the workspace's existing theme. */
+.studio051 .studio-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.studio051 .studio-gallery button{min-width:0;text-align:center;padding:5px;font-size:11px;overflow:hidden}
+.studio051 .studio-gallery strong{display:block;white-space:normal;font-size:11px;line-height:1.25}
+.studio051 .studio-sample{display:block;width:100%;height:auto;background:#444852;border-radius:5px}
+.studio051 .studio-tabs{margin:10px 0}
+.studio051 .studio-effects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.studio051 .studio-effects button{font-size:11px;padding:7px 3px;white-space:normal;min-width:0}
+.studio051 .studio-effects .selected{outline:2px solid var(--accent,#8b79e8);outline-offset:-2px}
+.studio051 .studio-effect-demo{margin:6px 0;max-height:60px;overflow:hidden;border-radius:5px}
+.studio051 .studio-effect-demo canvas{height:60px;object-fit:contain}
+.studio051 .studio-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.studio051 .studio-field{min-width:0;display:flex;flex-direction:column;gap:4px;margin:6px 0;font-size:12px}
+.studio051 .studio-field span{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.studio051 .studio-field b{font-size:11px;font-weight:500}
+.studio051 .studio-field input[type=range]{width:100%;min-width:0;accent-color:var(--accent,#8b79e8)}
+.studio051 .studio-field input[type=color]{width:100%;height:28px;padding:2px}
+.studio051 .studio-check{display:flex;align-items:center;gap:8px;margin:8px 0}
+.studio051 .studio-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
+.studio051 .studio-error{color:#e56b75;font-size:12px;overflow-wrap:anywhere}
+@media(max-width:360px){.studio051 .studio-cols{grid-template-columns:1fr}.studio051 .studio-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+

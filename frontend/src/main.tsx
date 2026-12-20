@@ -173,6 +173,7 @@ function App(){
   const [canvasMode,setCanvasMode]=useState<'video'|'cover'>('video')
   const [coverPicture,setCoverPicture]=useState('')
   const [designProject,setDesignProject]=useState<string|null>(null)
+  const [studioPending,setStudioPending]=useState(false)
   const [profileChoice,setProfileChoice]=useState<ProfileId|null>(null)
   const [projects,setProjects]=useState<Project[]>([])
   const [health,setHealth]=useState<Health|null>(null)
@@ -223,7 +224,7 @@ function App(){
   const colorPreview=colorLocked?'none':COLOR_FILTERS[draftColor]
   const currentProfile=p?matchProfile(configFrom(p.settings),savedColor,undefined,colorLocked):'custom'
   const showCover=()=>{videoRef.current?.pause();stopHookPreview();setCanvasMode('cover')}
-  const switchTab=(next:WorkspaceTab)=>{setTab(next);if(next!=='design')setCanvasMode('video')}
+  const switchTab=(next:WorkspaceTab)=>{if(studioPending&&next!=='design'){notify('info','Tunggu penyimpanan subtitle designer.');return}setTab(next);if(next!=='design')setCanvasMode('video')}
 
   const stopHookPreview=()=>{hookPreviewRef.current=null;setHookPreview(false)}
   const monitorHook=(video:HTMLVideoElement)=>{
@@ -286,7 +287,7 @@ function App(){
     if(p){setAsrModel(p.settings.model);setAsrVocabulary(p.settings.vocabulary??'');setAsrScript(p.settings.reference_script??'')}
   },[p?.id,p?.settings.model,p?.settings.vocabulary,p?.settings.reference_script])
   const replaceProject=(next:Project)=>{statusHistory.current.set(next.id,next.status);setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
-  const choose=(id:string|null)=>{
+  const choose=(id:string|null)=>{if(studioPending){notify('info','Tunggu penyimpanan subtitle designer.');return}
     if((dirty||configDirty||colorDirty||profileChoice)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
     setDrawerOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null
   }
@@ -296,7 +297,7 @@ function App(){
     if(!deleteOpen&&dialog?.open)dialog.close()
   },[deleteOpen])
   const openDelete=(item:Project)=>{
-    if(busy(item)||working||deleting)return
+    if(busy(item)||working||deleting||studioPending)return
     setDeleteOutputs(false);setDeleteError('');setDeleteTargetId(item.id)
   }
   const deleteProject=async()=>{
@@ -423,7 +424,7 @@ function App(){
           </button>
           <button type="button" className="project-trash icon-btn" title={busy(item)?'Project sedang diproses':'Hapus '+item.settings.product} aria-label={'Hapus project '+item.settings.product} disabled={working||busy(item)||deleting} onClick={()=>openDelete(item)}><Trash2 size={15}/></button>
         </div>)}</div>
-      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.5.0'} · Offline-first</small></div>
+      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.5.1'} · Offline-first</small></div>
     </aside>
     <main className="main" inert={mobile&&drawerOpen}>
       <header className="topbar">{mobile&&<button type="button" ref={mobileMenu} className="mobile-menu icon-btn" aria-label="Buka sidebar" aria-controls="studio-sidebar" aria-expanded={drawerOpen} onClick={()=>setDrawerOpen(true)}><PanelLeftOpen size={22}/></button>}<div className="topbar-title"><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten.'}</p></div><div className="header-right">{p&&<Badge p={p}/>}<AppearanceToolbar value={appearance} onChange={setAppearance}/></div></header>
@@ -442,7 +443,7 @@ function App(){
         {p.has_preview&&!deletingActive&&<div className="editor-grid">
           <div className="preview-column">
             <section className="panel preview-panel">
-              <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':p.settings.content_mode==='sharing'?'Subtitle dinamis · treatment lengkap saat render':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={!coverPicture||p.settings.content_mode==='sharing'} onClick={showCover} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
+              <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':p.settings.content_mode==='sharing'?'Subtitle real-time · treatment lengkap saat render':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={!coverPicture||p.settings.content_mode==='sharing'} onClick={showCover} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
               <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" style={{filter:activeOutput?'none':colorPreview}} src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}}} onTimeUpdate={e=>{if(!activeOutput){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview()}}/>
                 {!activeOutput&&!dirty&&!configDirty&&readyOverlay&&<SubtitleOverlay ass={readyOverlay.ass} time={currentTime}/>}
                 {!activeOutput&&(dirty||configDirty||!readyOverlay)&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}
@@ -466,7 +467,7 @@ function App(){
           </div>
           <div className="editor-column">
             <nav className="workspace-tabs" aria-label="Workspace tabs">
-              {([{id:'review',label:'Review',Icon:Captions},{id:'editing',label:'Editing',Icon:SlidersHorizontal},{id:'design',label:'Design',Icon:Palette},{id:'exports',label:'Exports',Icon:Download}] as const).filter(({id})=>p.settings.content_mode!=='sharing'||id!=='design').map(({id,label,Icon})=><button key={id} aria-pressed={tab===id} onClick={()=>switchTab(id)} className={tab===id?'active':''}><Icon size={17}/>{label}{id==='exports'&&!!p.outputs.length&&<span>{p.outputs.length}</span>}</button>)}
+              {([{id:'review',label:'Review',Icon:Captions},{id:'editing',label:'Editing',Icon:SlidersHorizontal},{id:'design',label:'Design',Icon:Palette},{id:'exports',label:'Exports',Icon:Download}] as const).map(({id,label,Icon})=><button key={id} aria-pressed={tab===id} onClick={()=>switchTab(id)} className={tab===id?'active':''}><Icon size={17}/>{label}{id==='exports'&&!!p.outputs.length&&<span>{p.outputs.length}</span>}</button>)}
             </nav>
             <div className="workspace-pane" hidden={tab!=='review'}>
             <section className="panel subtitle-panel">
@@ -540,7 +541,7 @@ function App(){
             </section>}
             </div>
             <div className="workspace-pane" hidden={tab!=='design'}>
-              {p.settings.content_mode!=='sharing'&&designProject===p.id?<VisualStudio key={p.id} id={p.id} revision={p.revision} disabled={isBusy||working||dirty||configDirty} active={tab==='design'} onCoverPicture={setCoverPicture} onShowCover={showCover} onShowVideo={()=>setCanvasMode('video')} onRefresh={()=>void refresh()} onApplied={applyOverlay}/>:<section className="panel empty-state"><Palette size={30}/><strong>Design studio</strong><p>{isBusy?'Tunggu processing selesai.':'Memuat design…'}</p></section>}
+              {designProject===p.id?<VisualStudio key={p.id} id={p.id} revision={p.revision} visualRevision={p.visual_revision??0} sharing={p.settings.content_mode==='sharing'} onPending={setStudioPending} onDraft={data=>{setOverlay({id:p.id,data});setOverlayError('');setActiveOutput(null)}} disabled={isBusy||working||dirty||configDirty} active={tab==='design'} onCoverPicture={setCoverPicture} onShowCover={showCover} onShowVideo={()=>setCanvasMode('video')} onRefresh={()=>void refresh()} onApplied={applyOverlay}/>:<section className="panel empty-state"><Palette size={30}/><strong>Design studio</strong><p>{isBusy?'Tunggu processing selesai.':'Memuat design…'}</p></section>}
             </div>
             <div className="workspace-pane" hidden={tab!=='exports'}>
             {!p.outputs.length&&<section className="panel empty-state"><Film size={33}/><strong>Belum ada output</strong><p>Approve subtitle dan render final untuk menyimpan video dan thumbnail.</p></section>}
@@ -551,9 +552,9 @@ function App(){
         </div>}
         {p.has_preview&&!deletingActive&&<footer className="workspace-footer">
           <div className="footer-status"><strong>{dirty?'Subtitle belum disimpan':configDirty?'Editing belum disimpan':colorDirty?'Warna belum diterapkan':profileChoice?'Profil belum diterapkan':approved?'Subtitle approved':'Review diperlukan'}</strong><small>{p.settings.framework} · {p.settings.product}</small></div>
-          <button className="secondary" disabled={!dirty||working||isBusy||configDirty} onClick={save}>Simpan subtitle</button>
-          <button className="secondary" disabled={dirty||configDirty||working||isBusy||!draft.length||!!approved} onClick={()=>action(()=>api('/projects/'+p.id+'/approve',payload({revision})),'Subtitle disetujui.')}><Check size={16}/> {approved?'Disetujui':'Approve'}</button>
-          <button className="primary" disabled={!approved||dirty||configDirty||colorDirty||!!profileChoice||isBusy||working} onClick={()=>{switchTab('exports');void action(()=>api('/projects/'+p.id+'/render',payload({revision})))}}><Film size={17}/>{p.outputs.length?'Render ulang':'Render final'}<ArrowRight size={16}/></button>
+          <button className="secondary" disabled={studioPending||!dirty||working||isBusy||configDirty} onClick={save}>Simpan subtitle</button>
+          <button className="secondary" disabled={studioPending||dirty||configDirty||working||isBusy||!draft.length||!!approved} onClick={()=>action(()=>api('/projects/'+p.id+'/approve',payload({revision})),'Subtitle disetujui.')}><Check size={16}/> {approved?'Disetujui':'Approve'}</button>
+          <button className="primary" disabled={studioPending||!approved||dirty||configDirty||colorDirty||!!profileChoice||isBusy||working} onClick={()=>{switchTab('exports');void action(()=>api('/projects/'+p.id+'/render',payload({revision,visual_revision:p.visual_revision??0})))}}><Film size={17}/>{p.outputs.length?'Render ulang':'Render final'}<ArrowRight size={16}/></button>
         </footer>}
       </>}
     </main>

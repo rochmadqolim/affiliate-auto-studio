@@ -1,9 +1,9 @@
 // Deliberately limited to the ASS dialect emitted by this application's engine.
 // Parse once per style/revision; do not invoke FFmpeg or change video source.
 export type Color={fill:string;opacity:number}
-export type Style={font:string;size:number;primary:Color;outline:Color;back:Color;bold:boolean;italic:boolean;border:number;stroke:number;shadow:number;align:number;ml:number;mr:number;mv:number}
+export type Style={font:string;size:number;spacing?:number;studio?:boolean;studioFactor?:number;primary:Color;outline:Color;back:Color;bold:boolean;italic:boolean;border:number;stroke:number;shadow:number;align:number;ml:number;mr:number;mv:number}
 export type Run={text:string;color:Color;stroke:number}
-export type Event={start:number;end:number;layer:number;style:Style;x:number;y:number;align:number;size:number;scale:number;move?:number[];fade?:number[];transforms:number[][];runs:Run[];drawing?:number[];invisible:boolean}
+export type Event={start:number;end:number;layer:number;style:Style;x:number;y:number;align:number;size:number;scale:number;blur?:number;move?:number[];fade?:number[];transforms:number[][];runs:Run[];drawing?:number[];invisible:boolean}
 const clamp=(n:number,min=0,max=1)=>Math.max(min,Math.min(max,n))
 export function assColor(value:string):Color {
  const h=value.replace(/^&H/i,'').replace(/&+$/,'').padStart(8,'0')
@@ -13,10 +13,12 @@ const stamp=(v:string)=>{const [h,m,s]=v.split(':').map(Number);return h*3600+m*
 const nums=(s:string)=>s.split(',').map(Number)
 export function parseAss(ass:string):Event[] {
  const styles=new Map<string,Style>(),events:Event[]=[]
+ let studioFactor=1
  for(const line of ass.split(/\r?\n/)){
+  if(line.startsWith('; AAS-StudioScale: '))studioFactor=Number(line.split(":")[1])||1
   if(line.startsWith('Style: ')){
    const a=line.slice(7).split(',')
-   styles.set(a[0],{font:a[1],size:+a[2],primary:assColor(a[3]),outline:assColor(a[5]),back:assColor(a[6]),bold:+a[7]!==0,italic:+a[8]!==0,border:+a[15],stroke:+a[16],shadow:+a[17],align:+a[18],ml:+a[19],mr:+a[20],mv:+a[21]})
+   styles.set(a[0],{font:a[1],size:+a[2],spacing:+a[13],studio:a[0].startsWith("Studio"),studioFactor,primary:assColor(a[3]),outline:assColor(a[5]),back:assColor(a[6]),bold:+a[7]!==0,italic:+a[8]!==0,border:+a[15],stroke:+a[16],shadow:+a[17],align:+a[18],ml:+a[19],mr:+a[20],mv:+a[21]})
   }
   if(!line.startsWith('Dialogue: '))continue
   const a=line.slice(10).split(','),style=styles.get(a[3]);if(!style||a[3]==='Accent')continue
@@ -28,9 +30,9 @@ export function parseAss(ass:string):Event[] {
    if(part.startsWith('{')&&part.endsWith('}')){
     // Transforms must be stripped before ordinary tags are read.
     const tags=part.slice(1,-1).replace(/\\t\((\d+),(\d+),\\fscx(\d+)\\fscy\d+\)/g,(_,a,b,c)=>{e.transforms.push([+a,+b,+c/100]);return ''})
-    for(const tag of tags.matchAll(/\\(pos|move|fad)\(([^)]*)\)|\\(an|fs|fscx|bord|shad|p)(-?\d+(?:\.\d+)?)|\\(1c|1a|3a|4a)(&H[0-9A-Fa-f]+&*)/g)){
+    for(const tag of tags.matchAll(/\\(pos|move|fad)\(([^)]*)\)|\\(an|fs|fscx|bord|shad|blur|p)(-?\d+(?:\.\d+)?)|\\(1c|1a|3a|4a)(&H[0-9A-Fa-f]+&*)/g)){
      if(tag[1]){const n=nums(tag[2]);if(tag[1]==='pos'){[e.x,e.y]=n}else if(tag[1]==='move'){e.move=n;[e.x,e.y]=n}else e.fade=n}
-     else if(tag[3]){const n=+tag[4];switch(tag[3]){case'an':e.align=n;break;case'fs':e.size=n;break;case'fscx':e.scale=n/100;break;case'bord':stroke=n;break;case'p':drawing=n!==0;break}}
+     else if(tag[3]){const n=+tag[4];switch(tag[3]){case'an':e.align=n;break;case'fs':e.size=n;break;case'fscx':e.scale=n/100;break;case'bord':stroke=n;break;case'blur':e.blur=n;break;case'p':drawing=n!==0;break}}
      else if(tag[5]==='1c')color=assColor(tag[6])
      else if(tag[5]==='1a')color={...color,opacity:1-parseInt(tag[6].replace('&H',''),16)/255}
     }

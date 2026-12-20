@@ -1,0 +1,146 @@
+{
+  "version": "0.5.1",
+  "status": "installed",
+  "files": {
+    "backend/main.py": {
+      "before": "cf73b5e914ed337e0d0c6baae9e08c004579e359e02f60a8a79911d21e38594b",
+      "after": "aa6e241f8ba9fa8332d39052ba8be555552e803ad2b751757055b06ea5e4a8fb"
+    },
+    "backend/launch.py": {
+      "before": "19cba1229585b1659d6a7f9dd8bd53acdc3376319c813956a1901acc5738d748",
+      "after": "503e004f1b201679d6b80770082b2acc2aaee9dd145c18a4a92dec8fa48a8d33"
+    },
+    "engine/creative.py": {
+      "before": "83f42f2bb4d693bd7def8b32ce040d1168fa98dd2648bd21950fd0b1e86fedfb",
+      "after": "0009eed0499964726e4bb78a445618267eef24c91d751a08276015ad30e44ef4"
+    },
+    "engine/sharing.py": {
+      "before": "c6cb378497c760a415c4c777b450e3c5b3df86c7bade86c83e6cdf1747a48fa5",
+      "after": "64f77f40c3ed65dd814bc8311c9e5d566fef7016314165b7ff80154ca19b31cc"
+    },
+    "engine/subtitle_studio.py": {
+      "before": null,
+      "after": "9d559b1d8c2bb51c9d914f9356489480b60a548f249b330c03e59df052c1409c"
+    },
+    "frontend/src/main.tsx": {
+      "before": "113f6d8fed65dd18e6650dba10beda5f4f2dce7fb3113f54fc542d864636bf56",
+      "after": "735eadd234885ba5c7f9284f4472154e0677f36adf9c5b7240aa102e3dfcbc51"
+    },
+    "frontend/src/style.css": {
+      "before": "9dae124b0b631b3fe6f195144310985059c9d5a8b8c18d14b3a72be170803ad2",
+      "after": "8fb6875d912162058b54164d488a60555d2132fdef45c88db11bbb9825fef725"
+    },
+    "frontend/src/VisualStudio.tsx": {
+      "before": "5945552e259c160ce156f164fc4324a80e55ad2093948682674f12b84e6ab40b",
+      "after": "e56e36d77a676f4c1bf706b416282cbce809fef6ff04848a571381cfbcf66224"
+    },
+    "frontend/src/SubtitleOverlay.tsx": {
+      "before": "45aae8a22949ccfb96c75827a9b34e55b0a76abed71e65ee91cd1ecbacdba83c",
+      "after": "c6fde5498e05eecdc216299f9430970cc7825d10c87df8884d0672fedce0c91e"
+    },
+    "frontend/src/assOverlay.ts": {
+      "before": "bc3c18fc875eb9424cebaaa76f94fadae7778664292bbd05d6184444fa0d1b2e",
+      "after": "444e7be6952fa7c54c345932af17bc0f1b76947b4726fbce04aa2018f218ba30"
+    },
+    "frontend/package.json": {
+      "before": "db44ca867ee81d55df8694aa0f609a9f0b06c5fd667f6b405ad19a6913a01b84",
+      "after": "ec2cfffc49958408d171aaf894a64dde68a33be82fd35b341f0ec9d381a618ee"
+    },
+    "frontend/package-lock.json": {
+      "before": "a73bd138835f8372655026129df68c5a456482031d438497e9d275e03c70df5f",
+      "after": "cf9ea00390f90e3a4d22045dd44de7773a94165fb21719297b24e77128aba496"
+    },
+    "frontend/dist/index.html": {
+      "before": "1f9359ecb5650739adb12183b5097ef42a9ac808ed8932d34e71d3a640521093",
+      "after": "b6668272da73fa0d7d2bc1b039c37b7bc36cdb629533828ad5fe11e68b7a7977"
+    },
+    "tests/test_v044.py": {
+      "before": "7224ceeac02b676276d5df0b3a28d59e3a72c70b908d2f35365b3372716dd3ce",
+      "after": "64877e6247c69f4438c08a2c45fe414882ef3232e81ec795387f4878067d0c61"
+    },
+    "tests/test_v050.py": {
+      "before": "8a2b143b72a575bfcf757793800c61f71f7b859880836441da6c0750223da861",
+      "after": "2d02d5012914bb93a9426872ea08bc89f9deeb7d86cb35da7c9bb9f991d82f4d"
+    },
+    "tests/test_v051.py": {
+      "before": null,
+      "after": "f029df4aabd0ea14b1afd9dc5863caf62301a2f5f15b96e07fbc1387cff725a2"
+    },
+    "tests/ui_v051.py": {
+      "before": null,
+      "after": "243ca33f042ed9d066273f022a36cc90cd6d8c501e0d1f221ff42211f7b0a693"
+    },
+    "engine/subtitle_fonts/Inter_400Regular.ttf": {
+      "before": null,
+      "after": "c0878e06cfae7298333f0cf082fd2cd819d0d5bf79c9d05ebef592ab094e50b2"
+    },
+    "engine/subtitle_fonts/poppins-OFL.txt": {
+      "before": null,
+      "after": "6be04893d770899a015649c7aa3b582f871b272f8747a92b78b17c3e5c8b2573"
+    },
+    "engine/subtitle_fonts/Montserrat_400Regular.ttf": {
+      "before": null,
+      "after": "a54999ed34b501ef11eecfbff9a9d15cd0ed0091f69d28547735c035fdbd3981"
+    },
+    "engine/subtitle_fonts/Montserrat_700Bold.ttf": {
+      "before": null,
+      "after": "e0a670d446d2ab8e8558a4a4b31ce5e3f9719486633249df7c739e50ba4c0e2c"
+    },
+    "engine/subtitle_fonts/bebas-neue-OFL.txt": {
+      "before": null,
+      "after": "72082f6cb4d04be2ecf7cc7d9e1e7d73787f0af8a5a278a47cade70c16b78341"
+    },
+    "engine/subtitle_fonts/Poppins_400Regular.ttf": {
+      "before": null,
+      "after": "7e65201e9b79159e2300267cc885e16c8dcef2424cdfa09a29bfb0980a94a7ba"
+    },
+    "engine/subtitle_fonts/BebasNeue_400Regular.ttf": {
+      "before": null,
+      "after": "08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73"
+    },
+    "engine/subtitle_fonts/Bungee-Regular.ttf": {
+      "before": null,
+      "after": "c4f5361ce120af3e6b9156d0bf379fa19cda2ea0cd18ac01fd99596c6bf66e3f"
+    },
+    "engine/subtitle_fonts/Inter_700Bold.ttf": {
+      "before": null,
+      "after": "a3565b366e3bcdcf3a9fa9c58f954504de59cb1bd91f46f02f3511d94c42c161"
+    },
+    "engine/subtitle_fonts/inter-OFL.txt": {
+      "before": null,
+      "after": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+    },
+    "engine/subtitle_fonts/Poppins_700Bold.ttf": {
+      "before": null,
+      "after": "983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c"
+    },
+    "engine/subtitle_fonts/bungee-OFL.txt": {
+      "before": null,
+      "after": "d5787a50dde5be6c6daecab9ed459939b1bc37cff0d0e00257eaf1ec2cf4c16c"
+    },
+    "engine/subtitle_fonts/montserrat-OFL.txt": {
+      "before": null,
+      "after": "8b7141c03fa4f8d44e6345d5d4931709290f0f67875e452e95ac1fd3a027802e"
+    },
+    "tools/download-subtitle-fonts.py": {
+      "before": null,
+      "after": "0a4c8040048dbd1b081b5f371724ea6cce0be31a68ada3b973bb5a18cd6bc09e"
+    },
+    "tools/subtitle-font-sources.json": {
+      "before": null,
+      "after": "69926164758a7c178889aa299bca319608bb8e802756e79248b55cd8190623a0"
+    },
+    "frontend/dist/assets/index-BT_v2prk.js": {
+      "before": null,
+      "after": "1cb7f3285dd9e52c66b5680ce08fc56bdeac8d92d11b809137600dc48e0fcbf8"
+    },
+    "frontend/dist/assets/index-CknzdCK2.css": {
+      "before": null,
+      "after": "b00c47b76fc86cdaca41baa4ac8644cc82f8ff683d30db186e99a823211634f5"
+    }
+  },
+  "data_snapshot_checksums": {
+    "studio.sqlite3": "098458ba82277023b7a08b830d236cb3d64dca03f3e3c0f62b847fd373a5bf45",
+    "visual_templates.json": "b822b636430336c8099218157e0a4fa824135aa0c51e6b045af2a85df405ccc2"
+  }
+}
