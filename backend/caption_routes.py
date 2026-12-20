@@ -15,6 +15,8 @@ class CaptionGenerate(BaseModel):
 def register(app,get,put,lock):
     def ready(pid):
         p=get(pid)
+        if p["settings"].get("content_mode")=="sharing":
+            raise HTTPException(409,"Smart Affiliate Caption hanya tersedia di Affiliate Mode.")
         if not p.get("outputs"):
             raise HTTPException(409,"Render final terlebih dahulu.")
         return p

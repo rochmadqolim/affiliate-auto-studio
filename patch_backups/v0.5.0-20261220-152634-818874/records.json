@@ -1,0 +1,74 @@
+{
+  "version": "0.5.0",
+  "status": "installed",
+  "files": {
+    "backend/caption_routes.py": {
+      "before": "057e4ec19b08bdc964435071dc43ac2a11a75253d57e1dd7420b8f6ad2ed5ecf",
+      "after": "d7101cea5b8cf7c143df85e86432449875783e0ac32d4df4b2c726189a011aec"
+    },
+    "backend/launch.py": {
+      "before": "20538432ff8692748a1f4c68c5f575654c27a50785293dd5c385becf4d53cf83",
+      "after": "19cba1229585b1659d6a7f9dd8bd53acdc3376319c813956a1901acc5738d748"
+    },
+    "backend/main.py": {
+      "before": "14cee46242728c4a55ae96e64cda05de705e8fc4d5600088bc7b68921bc64054",
+      "after": "cf73b5e914ed337e0d0c6baae9e08c004579e359e02f60a8a79911d21e38594b"
+    },
+    "engine/output_naming.py": {
+      "before": "e29343a25e5531349fa56db4e4cb60be714e80d7037d85a18fc96a9f01da830e",
+      "after": "57ee0133bc279d0d7f174b9ab133293619057575c40630fbbb7d1fe1314cc77a"
+    },
+    "engine/sharing.py": {
+      "before": null,
+      "after": "c6cb378497c760a415c4c777b450e3c5b3df86c7bade86c83e6cdf1747a48fa5"
+    },
+    "frontend/dist/assets/index-BaL7a52G.css": {
+      "before": null,
+      "after": "d2582c3baf59190cd072994c7b2c8e39e3b947e6ce5aa8a692a08d9c48f400d5"
+    },
+    "frontend/dist/assets/index-tlxLnkPF.js": {
+      "before": null,
+      "after": "235273c56785136980132530dc7cd77c3da30d66a52a09a613235bc892e43419"
+    },
+    "frontend/dist/index.html": {
+      "before": "04b6e4094b262b2a3ad37eddaffa390285c50cc2bac9f95ee2fb61081019e454",
+      "after": "1f9359ecb5650739adb12183b5097ef42a9ac808ed8932d34e71d3a640521093"
+    },
+    "frontend/package-lock.json": {
+      "before": "f8e9c19e5de329bbe3cd1b2b393e8026b5ee3d75dd4507ca2244f99134b518fa",
+      "after": "a73bd138835f8372655026129df68c5a456482031d438497e9d275e03c70df5f"
+    },
+    "frontend/package.json": {
+      "before": "2be94390b64d1fb909040998a1989d76fd8983099acb64fbad73701edebfef18",
+      "after": "db44ca867ee81d55df8694aa0f609a9f0b06c5fd667f6b405ad19a6913a01b84"
+    },
+    "frontend/src/main.tsx": {
+      "before": "70a55678386fcffbc4efb05c6cbe21e177edf3595a25415f09652c61863d8841",
+      "after": "113f6d8fed65dd18e6650dba10beda5f4f2dce7fb3113f54fc542d864636bf56"
+    },
+    "frontend/src/style.css": {
+      "before": "08849b65172c8bc5588fb941d9bbd6108a4c9bf25cf6ebbb3b179ad86bf7fdd3",
+      "after": "9dae124b0b631b3fe6f195144310985059c9d5a8b8c18d14b3a72be170803ad2"
+    },
+    "setup-sharing-face.bat": {
+      "before": null,
+      "after": "1a5d3ed66d23b558413c8d8897fc2bab88177cd05e938673abaf91b87cfe9b7a"
+    },
+    "tests/test_v044.py": {
+      "before": "98c1d6ea63f6e965c31b1f456714262ff4a2434e5e4ef29195dd53cbe778b7b5",
+      "after": "7224ceeac02b676276d5df0b3a28d59e3a72c70b908d2f35365b3372716dd3ce"
+    },
+    "tests/test_v050.py": {
+      "before": null,
+      "after": "8a2b143b72a575bfcf757793800c61f71f7b859880836441da6c0750223da861"
+    },
+    "tests/ui_v050.py": {
+      "before": null,
+      "after": "4b21d2fe786dec91292139d8b7a6dbc40b517b6f0259e03af289d3d50154c432"
+    }
+  },
+  "data_snapshot_checksums": {
+    "studio.sqlite3": "4c8550b608a00ec5a9032220c22574e8bf04a0110932b4a3626d5f636b989bb3",
+    "visual_templates.json": "b822b636430336c8099218157e0a4fa824135aa0c51e6b045af2a85df405ccc2"
+  }
+}

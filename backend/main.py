@@ -16,6 +16,7 @@ from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_te
 from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
 from engine.smart_color import ColorTreatment, state as color_state
+from engine import sharing
 from engine.smart_audio import state as audio_state
 from engine.output_naming import output_stem
 from engine.smart_caption import ensure as ensure_caption
@@ -81,6 +82,22 @@ class Settings(RenderConfig):
     vocabulary: str=Field(default="",max_length=300)
     reference_script: str=Field(default="",max_length=12000)
     hook_text: str=Field(default="",max_length=400)
+
+class SharingSettings(Settings):
+    # Sharing is explicitly a separate content contract. The internal product
+    # field carries the project display name for legacy history compatibility,
+    # not an affiliate brief; framework sentinel prevents legacy sales render.
+    content_mode: Literal["sharing"]="sharing"
+    sharing_title: str=Field(default="",max_length=100)
+    sharing_profile: sharing.SharingProfile="cinematic_editorial"
+    product: str=Field(default="",max_length=100)
+    problem: str=Field(default="",max_length=500)
+    framework: Literal["Sharing"]="Sharing"
+    cut_mode: Literal["off","natural","dynamic"]="natural"
+
+class SharingRenderProfile(BaseModel):
+    revision: int=Field(ge=0)
+    profile: sharing.SharingProfile
 
 class Cue(BaseModel):
     start: float
@@ -172,7 +189,7 @@ def public(p:dict)->dict:
     d["cover_hook"]=hook_for(p)
     if d["has_preview"]:
         d["smart_color"]=color_state(p["settings"])
-    if d["has_preview"] and p.get("duration"):
+    if d["has_preview"] and p.get("duration") and not sharing.is_sharing(p["settings"]):
         d["opening_hook"]=hook_state(p)
     d["has_reviewed_srt"]=(folder(p["id"])/"reviewed.srt").is_file()
     return d
@@ -226,7 +243,7 @@ def save_review_files(p, original=False):
 def hotwords_for(settings):
     # Product label and user-specified terms only; never insert a guessed script.
     return ", ".join(x.strip() for x in
-                     (settings.get("product",""),settings.get("vocabulary",""))
+                     (settings.get("sharing_title","") if sharing.is_sharing(settings) else settings.get("product",""),settings.get("vocabulary",""))
                      if x and x.strip())[:420]
 
 def transcribe_prepared(pid,prepared,total,settings,base,span):
@@ -319,12 +336,17 @@ def render_job(pid):
         out=reserve_output(p)
         cues=copy.deepcopy(p["cues"])
         s=p["settings"]
-        direction=analyze(cues,s["product"],s["problem"],s["framework"],s["style"],p["duration"])
-        hook=selected_hook(p)
-        direction,total=compose_direction(direction,hook,p["duration"])
+        if sharing.is_sharing(s):
+            total=p["duration"]
+            direction=sharing.analyze(cues,s,total)
+        else:
+            direction=analyze(cues,s["product"],s["problem"],s["framework"],s["style"],p["duration"])
+            hook=selected_hook(p)
+            direction,total=compose_direction(direction,hook,p["duration"])
         write_json(out/"render_settings.json",{"settings":s,"revision":p["revision"],"approved_revision":p["approved_revision"],
                    "opening_hook":direction["opening_hook"],"prepared_duration":p["duration"],"timeline_duration":total,
-                   "smart_color":color_state(s),"smart_audio":audio_state(s,total,music is not None)})
+                   "smart_color":color_state(s) if not sharing.is_sharing(s) else {"profile":s["sharing_profile"],"grade":sharing.profile(s)["grade"]},
+                   "smart_audio":audio_state(s,total,music is not None)})
         cover_error=None
         cover_name=out.name+"_thumbnail.jpg"
         video_name=out.name+".mp4"
@@ -347,18 +369,22 @@ def render_job(pid):
             cover_error=str(exc)
             (out/"cover-error.txt").write_text(cover_error,encoding="utf-8")
         with measured("final_render",pid):
-            final=render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95))
+            if sharing.is_sharing(s):
+                final=sharing.render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95),MODELS)
+            else:
+                final=render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95))
         LOG.info("render output project=%s bytes=%s duration_s=%.3f",pid,final.stat().st_size,total)
         if not final.exists() or final.stat().st_size==0:
             raise RuntimeError("Hasil render tidak ditemukan.")
         final=final.rename(out/video_name)
         with LOCK:
             p=get(pid)
-            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"video_filename":video_name,"cover_filename":cover_name,"created_at":now(),"revision":p["revision"],"has_cover":(out/cover_name).is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"],"smart_color":color_state(s)})
+            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"video_filename":video_name,"cover_filename":cover_name,"created_at":now(),"revision":p["revision"],"has_cover":(out/cover_name).is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"],"smart_color":color_state(s) if not sharing.is_sharing(s) else None,
+                                 **({"sharing_profile":s["sharing_profile"]} if sharing.is_sharing(s) else {})})
             p.update(status="rendered",stage="done",progress=100,message="Video final selesai"+("; cover gagal: "+cover_error if cover_error else ""),error=None)
             # Publishing is optional; failure cannot invalidate a successful render.
             try:
-                ensure_caption(p)
+                if not sharing.is_sharing(s): ensure_caption(p)
             except Exception:
                 LOG.exception("smart caption initialization failed project=%s",pid)
             put(p)
@@ -377,12 +403,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.4.4 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.0 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.4.4",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.0",lifespan=lifespan)
 # app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 app.add_middleware(
     TrustedHostMiddleware,
@@ -432,7 +458,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.4.4"}
+            "output_dir":str(OUTPUT),"version":"0.5.0"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -442,12 +468,29 @@ def list_projects():
 @app.post("/api/projects",status_code=201)
 def create_project(config:str=Form(...),video:UploadFile=File(...)):
     try:
-        s=Settings.model_validate_json(config)
-    except ValidationError as exc:
+        value=json.loads(config)
+        if not isinstance(value,dict): raise ValueError("Konfigurasi harus berupa objek.")
+        mode=value.get("content_mode","affiliate")
+        if mode=="sharing":
+            s=SharingSettings.model_validate(value)
+            # Ignore sales fields supplied by legacy clients. No required topic,
+            # product, problem, framework or commercial copy in Sharing.
+            s.sharing_title=s.sharing_title.strip()
+            s.product=s.sharing_title or Path(video.filename or "Sharing").stem[:100].strip() or "Sharing"
+            s.problem=""
+            s.hook_text=""
+            s.reference_script=""
+            s.warm_grade=False
+            s.color_treatment="natural"
+            s.remove_silence=s.cut_mode!="off"
+        elif mode=="affiliate":
+            s=Settings.model_validate(value)
+            s.product=s.product.strip(); s.problem=s.problem.strip()
+            if not s.product or not s.problem:
+                raise HTTPException(422,"Nama produk dan permasalahan wajib diisi.")
+        else: raise ValueError("Mode konten tidak valid.")
+    except (ValidationError,ValueError) as exc:
         raise HTTPException(422,str(exc))
-    s.product=s.product.strip(); s.problem=s.problem.strip()
-    if not s.product or not s.problem:
-        raise HTTPException(422,"Nama produk dan permasalahan wajib diisi.")
     resolve_music(s.music)
     ext=Path(video.filename or "").suffix.lower()
     if ext not in VIDEO_EXT:
@@ -609,6 +652,8 @@ def opening_hook(pid:str,body:OpeningHook):
         p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
         if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
             raise HTTPException(409,"Video belum diproses.")
+        if sharing.is_sharing(p["settings"]):
+            raise HTTPException(409,"Sharing mempertahankan urutan rekaman.")
         if body.cue_index is not None and not describe_hook(p["cues"],body.cue_index,p["duration"]):
             raise HTTPException(422,"Pilih subtitle dalam durasi 0.55–12 detik yang valid.")
         p["opening_hook_choice"]={"revision":body.revision,"cue_index":body.cue_index} if body.cue_index is not None else None
@@ -627,6 +672,8 @@ def approve(pid:str,body:Approval):
 def render_config(pid:str,body:RenderConfig):
     with LOCK:
         p=get(pid); ensure_idle(p); resolve_music(body.music)
+        if sharing.is_sharing(p["settings"]):
+            raise HTTPException(409,"Gunakan profil Sharing untuk treatment render.")
         changes=body.model_dump()
         if "noise_reduction" not in body.model_fields_set:changes.pop("noise_reduction",None)
         p["settings"].update(changes); return public(put(p))
@@ -637,6 +684,8 @@ def render_profile(pid:str,body:RenderProfile):
         p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
         if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
             raise HTTPException(409,"Video belum diproses.")
+        if sharing.is_sharing(p["settings"]):
+            raise HTTPException(409,"Gunakan profil Sharing.")
         changes=EDITING_PROFILES[body.profile].copy()
         if color_state(p["settings"])["locked"]:
             changes.pop("color_treatment")
@@ -651,9 +700,23 @@ def render_color(pid:str,body:RenderColor):
         p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
         if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
             raise HTTPException(409,"Video belum diproses.")
+        if sharing.is_sharing(p["settings"]):
+            raise HTTPException(409,"Warna mengikuti profil Sharing.")
         if color_state(p["settings"])["locked"] and body.color_treatment!="natural":
             raise HTTPException(409,"Warm grade sudah diterapkan pada prepared video lama. Buat project baru dari video asli untuk mengganti treatment.")
         p["settings"]["color_treatment"]=body.color_treatment
+        return public(put(p))
+
+@app.put("/api/projects/{pid}/sharing-profile")
+def sharing_profile(pid:str,body:SharingRenderProfile):
+    with LOCK:
+        p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
+        if not sharing.is_sharing(p["settings"]):
+            raise HTTPException(409,"Profil Sharing hanya tersedia untuk Sharing Mode.")
+        if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
+            raise HTTPException(409,"Video belum diproses.")
+        p["settings"]["sharing_profile"]=body.profile
+        p["visual_revision"]=p.get("visual_revision",0)+1
         return public(put(p))
 
 @app.post("/api/projects/{pid}/render",status_code=202)
@@ -676,7 +739,7 @@ def start_retranscribe(pid:str,body:Retranscribe):
         if not model_ready(MODELS,body.model):
             raise HTTPException(400,f"Model {body.model} belum tersedia. Jalankan download-model.bat {body.model}.")
         settings=copy.deepcopy(p["settings"])
-        settings.update(model=body.model,vocabulary=body.vocabulary.strip(),reference_script=body.reference_script.strip())
+        settings.update(model=body.model,vocabulary=body.vocabulary.strip(),reference_script="" if sharing.is_sharing(settings) else body.reference_script.strip())
         previous_status,previous_stage=p["status"],p["stage"]
         p.update(status="queued",stage="transcribe",progress=0,message="Transkripsi ulang dalam antrean",error=None)
         put(p)
@@ -805,6 +868,10 @@ def apply_cover(pid:str,body:CoverRequest):
 def subtitle_overlay_data(p):
     """Build the same ASS captions as final render, without video encoding."""
     settings={**p["settings"],"motion":False}
+    if sharing.is_sharing(settings):
+        direction=sharing.analyze(p["cues"],settings,p["duration"] or 0)
+        return {"revision":p["revision"],"visual_revision":p.get("visual_revision",0),
+                "ass":sharing.build_ass(direction,settings)}
     direction=analyze(copy.deepcopy(p["cues"]),settings["product"],settings["problem"],
                       settings["framework"],settings["style"],p["duration"] or 0)
     return {"revision":p["revision"],"visual_revision":p.get("visual_revision",0),
@@ -824,6 +891,8 @@ def get_subtitle_overlay(pid:str):
 def apply_subtitle(pid:str,body:SubtitleRequest):
     with LOCK:
         p=get(pid); ensure_idle(p)
+        if sharing.is_sharing(p["settings"]):
+            raise HTTPException(409,"Subtitle dinamis mengikuti profil Sharing.")
         p["settings"]["subtitle_visual"]=body.config.model_dump() if body.config else None
         p["visual_revision"]=p.get("visual_revision",0)+1
         # Validate the full timeline before committing; no FFmpeg execution.
@@ -866,7 +935,10 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
         raise HTTPException(409,"Visual revision berubah. Apply ulang.")
     s=dict(p["settings"])
     if not body.applied:s["subtitle_visual"]=body.config.model_dump() if body.config else None
-    d=analyze(copy.deepcopy(p["cues"]),s["product"],s["problem"],s["framework"],s["style"],p["duration"])
+    if sharing.is_sharing(s):
+        d=sharing.plan(prepared,sharing.analyze(p["cues"],s,p["duration"]),s,MODELS)
+    else:
+        d=analyze(copy.deepcopy(p["cues"]),s["product"],s["problem"],s["framework"],s["style"],p["duration"])
     # Output-side seek deliberately keeps absolute ASS timestamps and zoom timing.
     start=min(body.time,max(0,p["duration"]-.3))
     if body.applied and not any(c["end"]>start and c["start"]<start+3 for c in p["cues"]):
@@ -876,9 +948,11 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
     length=min(3,p["duration"]-start)
     temp=Path(tempfile.mkdtemp(prefix="aas-preview-"))
     try:
-        (temp/"motion.ass").write_text(build_ass(d,s),encoding="utf-8")
+        ass=sharing.build_ass(d,s) if sharing.is_sharing(s) else build_ass(d,s)
+        filters=sharing.video_filters(d,s) if sharing.is_sharing(s) else video_filters(d,s)
+        (temp/"motion.ass").write_text(ass,encoding="utf-8")
         cmd=[binary("ffmpeg"),"-hide_banner","-loglevel","error","-y","-filter_threads","2","-i",str(prepared.resolve()),
-             "-vf",",".join(video_filters(d,s)+["scale=360:640"]),"-ss",str(start),"-t",str(length),
+             "-vf",",".join(filters+["scale=360:640"]),"-ss",str(start),"-t",str(length),
              "-map","0:v:0","-map","0:a:0","-c:v","libx264","-threads","2","-preset","ultrafast","-pix_fmt","yuv420p",
              "-c:a","aac","-movflags","+faststart","preview.mp4"]
         with VISUAL_LOCK, measured("subtitle_preview",pid):

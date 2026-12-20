@@ -396,3 +396,34 @@
 2026-12-20 14:13:10 [INFO] delete complete project=774566723f374c8ba29ff5a6a4fbc4e3 delete_outputs=True folders=3 cleanup_pending=0
 2026-12-20 14:13:10 [INFO] stage=delete_project project=774566723f374c8ba29ff5a6a4fbc4e3 job=e6f1a7f7dc4b40e3bd9fdb0279c8ae4a elapsed_ms=564.0 backend_cpu_ms=156.2 backend_rss_mib=157.9
 2026-12-20 14:20:36 [INFO] system event=shutdown
+2026-12-20 14:21:07 [INFO] system event=start version=0.4.4 logical_cpus=12
+2026-12-20 14:24:08 [INFO] stage=preprocess project=be800959754b4eb5a0ce4f7667d67388 job=8ce5c057ab9842328e52f2f8d86b5529 event=start
+2026-12-20 14:24:45 [INFO] stage=subtitle_overlay project=be800959754b4eb5a0ce4f7667d67388 job=9d997b37f91a4e5bbcc1d1bc18310899 event=start
+2026-12-20 14:24:45 [INFO] stage=subtitle_overlay project=be800959754b4eb5a0ce4f7667d67388 job=9d997b37f91a4e5bbcc1d1bc18310899 elapsed_ms=50.1 backend_cpu_ms=15.6 backend_rss_mib=104.6
+2026-12-20 14:24:47 [INFO] stage=preprocess project=be800959754b4eb5a0ce4f7667d67388 job=8ce5c057ab9842328e52f2f8d86b5529 elapsed_ms=38893.8 backend_cpu_ms=4015.6 backend_rss_mib=95.6
+2026-12-20 14:24:48 [INFO] prepared project=be800959754b4eb5a0ce4f7667d67388 duration_s=25.100 bytes=10631248
+2026-12-20 14:24:48 [INFO] stage=transcription project=be800959754b4eb5a0ce4f7667d67388 job=a9f229ff799c4018a803e027b360a68a event=start
+2026-12-20 14:24:53 [INFO] stage=subtitle_overlay project=cffef3921785408585dc0255b8d43377 job=2bd64f0f10c04a4281356dd28dc64777 event=start
+2026-12-20 14:24:53 [INFO] stage=subtitle_overlay project=cffef3921785408585dc0255b8d43377 job=2bd64f0f10c04a4281356dd28dc64777 elapsed_ms=123.2 backend_cpu_ms=93.8 backend_rss_mib=233.8
+2026-12-20 14:25:04 [INFO] stage=transcription project=be800959754b4eb5a0ce4f7667d67388 job=a9f229ff799c4018a803e027b360a68a elapsed_ms=15414.0 backend_cpu_ms=35937.5 backend_rss_mib=146.4
+2026-12-20 14:25:04 [INFO] transcription project=be800959754b4eb5a0ce4f7667d67388 model=base cues=15
+2026-12-20 14:25:05 [INFO] stage=subtitle_overlay project=be800959754b4eb5a0ce4f7667d67388 job=48ab197ed18b4c9283d13331926cb3d4 event=start
+2026-12-20 14:25:05 [INFO] stage=subtitle_overlay project=be800959754b4eb5a0ce4f7667d67388 job=48ab197ed18b4c9283d13331926cb3d4 elapsed_ms=42.7 backend_cpu_ms=31.2 backend_rss_mib=147.4
+2026-12-20 14:25:15 [INFO] stage=smart_options project=be800959754b4eb5a0ce4f7667d67388 job=bd176f3c4f164e828caf0125f5928ec4 event=start
+2026-12-20 14:25:40 [INFO] stage=smart_options project=be800959754b4eb5a0ce4f7667d67388 job=bd176f3c4f164e828caf0125f5928ec4 elapsed_ms=25045.9 backend_cpu_ms=5406.2 backend_rss_mib=166.5
+2026-12-20 14:25:57 [INFO] stage=smart_apply project=be800959754b4eb5a0ce4f7667d67388 job=9aab93016f724bee929fc0b9f164f822 event=start
+2026-12-20 14:25:58 [INFO] stage=smart_apply project=be800959754b4eb5a0ce4f7667d67388 job=9aab93016f724bee929fc0b9f164f822 elapsed_ms=256.3 backend_cpu_ms=187.5 backend_rss_mib=159.9
+2026-12-20 15:18:24 [INFO] system event=shutdown
+2026-12-20 15:27:21 [INFO] system event=start version=0.5.0 logical_cpus=12
+2026-12-20 15:28:16 [INFO] system event=shutdown
+2026-12-20 15:28:34 [INFO] system event=start version=0.5.0 logical_cpus=12
+2026-12-20 15:39:47 [INFO] stage=preprocess project=553f9d3db1d44e7d93c5b101573c1afe job=90cb76a4f0594291b1d2c03c1813c643 event=start
+2026-12-20 15:43:33 [INFO] stage=preprocess project=553f9d3db1d44e7d93c5b101573c1afe job=90cb76a4f0594291b1d2c03c1813c643 elapsed_ms=225899.5 backend_cpu_ms=24968.8 backend_rss_mib=140.8
+2026-12-20 15:43:33 [INFO] prepared project=553f9d3db1d44e7d93c5b101573c1afe duration_s=152.565 bytes=132332589
+2026-12-20 15:43:33 [INFO] stage=transcription project=553f9d3db1d44e7d93c5b101573c1afe job=0e4899b4648c4d0f96946e4de9591ce5 event=start
+2026-12-20 15:43:34 [INFO] stage=subtitle_overlay project=553f9d3db1d44e7d93c5b101573c1afe job=06568247028a4aa5a65b7f9ea2ff000e event=start
+2026-12-20 15:43:34 [INFO] stage=subtitle_overlay project=553f9d3db1d44e7d93c5b101573c1afe job=06568247028a4aa5a65b7f9ea2ff000e elapsed_ms=0.3 backend_cpu_ms=0.0 backend_rss_mib=144.5
+2026-12-20 15:44:18 [INFO] stage=transcription project=553f9d3db1d44e7d93c5b101573c1afe job=0e4899b4648c4d0f96946e4de9591ce5 elapsed_ms=44737.6 backend_cpu_ms=169515.6 backend_rss_mib=179.9
+2026-12-20 15:44:18 [INFO] transcription project=553f9d3db1d44e7d93c5b101573c1afe model=base cues=48
+2026-12-20 15:44:19 [INFO] stage=subtitle_overlay project=553f9d3db1d44e7d93c5b101573c1afe job=4be29e539eb1468c84fab333cab2cb9d event=start
+2026-12-20 15:44:19 [INFO] stage=subtitle_overlay project=553f9d3db1d44e7d93c5b101573c1afe job=4be29e539eb1468c84fab333cab2cb9d elapsed_ms=5.8 backend_cpu_ms=0.0 backend_rss_mib=173.8
