@@ -74,7 +74,7 @@ class Storage:
         d={'policy':Policy().model_dump(),'grace_until':time.time()+86400,'pins':[],'last_cleanup':None}
         self.write(d)
         return d
-    def write(self,d):
+    def write(self,d, invalidate=True):
         if not safe_path(self.m.DATA) or ((self.path.exists() or self.path.is_symlink()) and not safe_path(self.path)):raise HTTPException(409,'Konfigurasi storage tidak aman.')
         fd,name=tempfile.mkstemp(dir=self.m.DATA,prefix='.storage-')
         try:
@@ -82,7 +82,7 @@ class Storage:
             os.replace(name,self.path)
         finally:
             if os.path.exists(name):os.unlink(name)
-        self.cached=None
+        if invalidate:self.cached=None
     def rows(self):
         with self.m.connect() as con:return [json.loads(r[0]) for r in con.execute('SELECT body FROM projects')]
     def touch(self,pid):
@@ -96,18 +96,18 @@ class Storage:
             n=self.requests.get(pid,0)-1
             if n>0:self.requests[pid]=n
             else:self.requests.pop(pid,None)
-    def meta(self,p,d,t):
+    def meta(self,p,d,t,own_request=False):
         pid=p['id']; pinned=pid in d['pins']
-        active=p['status'] in self.m.BUSY or self.leases.get(pid,0)>t or self.requests.get(pid,0)>0
+        active=p['status'] in self.m.BUSY or self.leases.get(pid,0)>t or self.requests.get(pid,0)>(1 if own_request else 0)
         days=d['policy']['completed_days' if p['status']=='rendered' else 'unfinished_days']
         expires=max(epoch(p.get('updated_at')),d['grace_until']-days*86400)+days*86400
         state='pinned' if pinned else 'active' if active else 'expired' if expires<=t else 'soon' if expires<=t+86400 else 'normal'
         return {'pinned':pinned,'active':active,'expires_at':expires,'state':state}
-    def inventory(self,force=False):
+    def inventory(self,force=False,allow_scan=True):
         with self.m.LOCK:
             t=time.time();d=self.read();rows=self.rows();policy=d['policy']
             self.leases={k:v for k,v in self.leases.items() if v>t}
-            if force or not self.cached or t-self.last_scan>20 or getattr(self,"scan_root",None)!=(self.m.ROOT,self.m.DATA,self.m.MODELS):
+            if not self.cached or (allow_scan and (force or t-self.last_scan>20 or getattr(self,"scan_root",None)!=(self.m.ROOT,self.m.DATA,self.m.MODELS))):
                 self.scan_root=(self.m.ROOT,self.m.DATA,self.m.MODELS)
                 m=self.m
                 cat=dict.fromkeys(['projects','outputs','models','fonts','backups','database','logs','cache','application'],0)
@@ -264,10 +264,10 @@ class Storage:
             self.m.get(pid)
             if not re.fullmatch(r'[a-f0-9]{32}',pid):raise HTTPException(409,'ID project tidak valid untuk pin.')
             d=self.read();pins=set(d['pins'])
-            (pins.add if value else pins.discard)(pid);d['pins']=sorted(pins);self.write(d)
+            (pins.add if value else pins.discard)(pid);d['pins']=sorted(pins);self.write(d,invalidate=False)
             # Explicit unpin starts retention again instead of immediately deleting old media.
             if not value:self.m.put(self.m.get(pid))
-            return self.inventory()['projects'][pid]
+            return {**self.meta(self.m.get(pid),d,time.time(),own_request=True),'bytes':self.cached[1].get(pid,0) if self.cached else 0}
     def available(self,pid=None,force=True):
         with self.m.LOCK:
             if not all(safe_path(x) for x in (self.m.DATA,self.m.PROJECTS,self.m.OUTPUT,self.m.MODELS)):raise HTTPException(409,'Root data tidak aman untuk operasi storage.')

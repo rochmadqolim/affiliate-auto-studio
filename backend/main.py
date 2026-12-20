@@ -443,12 +443,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.5.3 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.3.2 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.3",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.3.2",lifespan=lifespan)
 async def local_origin(request: Request, call_next):
     if not launcher_client_allowed(request.client.host if request.client else ""):
         return JSONResponse({"detail":"Akses hanya dari jaringan lokal."},status_code=403)
@@ -559,17 +559,13 @@ def storage_admission_cleanup(extra=0):
 
 @app.get("/api/storage")
 def storage_overview():
-    with LOCK:
-        inv=STORAGE.inventory()
-        c=STORAGE.candidates(STORAGE.read())
-        inv["reclaimable_bytes"]=sum(inv["projects"].get(x,{}).get("bytes",0) if k=="projects" else storage_size(x) for k,v in c.items() for x in v)
-        return inv
+    return STORAGE.inventory()
 
 @app.put("/api/storage/policy")
 def storage_policy(body:Policy):
     with LOCK:
-        d=STORAGE.read();d["policy"]=body.model_dump();STORAGE.write(d)
-        return STORAGE.inventory(True)
+        d=STORAGE.read();d["policy"]=body.model_dump();STORAGE.write(d,invalidate=False)
+        return STORAGE.inventory(allow_scan=False)
 
 class CleanupRequest(BaseModel):
     categories:list[Literal["projects","cache","logs","temp"]]
@@ -601,7 +597,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.3"}
+            "output_dir":str(OUTPUT),"version":"0.5.3.2"}
 
 @app.get("/api/projects")
 def list_projects():

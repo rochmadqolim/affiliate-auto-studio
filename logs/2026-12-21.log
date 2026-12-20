@@ -1,0 +1,43 @@
+2026-12-21 00:09:33 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=dbb013545f9e4f468cf624c73a81c2f5 event=start
+2026-12-21 00:09:33 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=dbb013545f9e4f468cf624c73a81c2f5 elapsed_ms=202.0 backend_cpu_ms=171.9 backend_rss_mib=140.4
+2026-12-21 00:09:33 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=483fa6e867734c4aa5a9c24a28c21c7f event=start
+2026-12-21 00:09:34 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=483fa6e867734c4aa5a9c24a28c21c7f elapsed_ms=104.1 backend_cpu_ms=93.8 backend_rss_mib=140.5
+2026-12-21 00:09:34 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=125d0cd873b64a7ba9866752525d0b74 event=start
+2026-12-21 00:09:34 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=125d0cd873b64a7ba9866752525d0b74 elapsed_ms=185.8 backend_cpu_ms=171.9 backend_rss_mib=140.6
+2026-12-21 00:09:36 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=d6cd4f3ee0ed4ff7b3f21122515972b1 event=start
+2026-12-21 00:09:37 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=d6cd4f3ee0ed4ff7b3f21122515972b1 elapsed_ms=102.0 backend_cpu_ms=93.8 backend_rss_mib=141.7
+2026-12-21 00:21:32 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=9d1b9a0a86a44afeabe23fe99a090f89 event=start
+2026-12-21 00:21:33 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=9d1b9a0a86a44afeabe23fe99a090f89 elapsed_ms=98.9 backend_cpu_ms=78.1 backend_rss_mib=136.2
+2026-12-21 00:21:34 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=e7139120b6564f949f9cd525bcbdcc48 event=start
+2026-12-21 00:21:34 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=e7139120b6564f949f9cd525bcbdcc48 elapsed_ms=147.3 backend_cpu_ms=109.4 backend_rss_mib=136.8
+2026-12-21 00:21:36 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=599fb573ea3e490785de1d4d35583031 event=start
+2026-12-21 00:21:36 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=599fb573ea3e490785de1d4d35583031 elapsed_ms=133.0 backend_cpu_ms=78.1 backend_rss_mib=136.0
+2026-12-21 00:31:20 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=d442066f88dd45b5b5877f2f73a7e689 event=start
+2026-12-21 00:31:20 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=d442066f88dd45b5b5877f2f73a7e689 elapsed_ms=170.1 backend_cpu_ms=156.2 backend_rss_mib=138.9
+2026-12-21 00:32:14 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=16ed38450644405ea42c74c2a375b820 event=start
+2026-12-21 00:32:14 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=16ed38450644405ea42c74c2a375b820 elapsed_ms=236.6 backend_cpu_ms=218.8 backend_rss_mib=141.9
+2026-12-21 00:32:22 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=f46bd7cf0f9c417fa1ca0d51d8dbbecc event=start
+2026-12-21 00:32:22 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=f46bd7cf0f9c417fa1ca0d51d8dbbecc elapsed_ms=238.1 backend_cpu_ms=218.8 backend_rss_mib=142.7
+2026-12-21 00:34:49 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=6ffe830c999d4ca3ad8649a4af3563e4 event=start
+2026-12-21 00:34:49 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=6ffe830c999d4ca3ad8649a4af3563e4 elapsed_ms=202.3 backend_cpu_ms=156.2 backend_rss_mib=143.0
+2026-12-21 00:34:51 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=1824a1591e50491b8a3a879eebda4f24 event=start
+2026-12-21 00:34:52 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=1824a1591e50491b8a3a879eebda4f24 elapsed_ms=191.0 backend_cpu_ms=125.0 backend_rss_mib=143.9
+2026-12-21 00:34:53 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=1da1d5c0d51f4190958eb5c1e05fa136 event=start
+2026-12-21 00:34:54 [INFO] stage=subtitle_overlay project=11b548e40b524f939164c44d15efa15b job=1da1d5c0d51f4190958eb5c1e05fa136 elapsed_ms=221.0 backend_cpu_ms=203.1 backend_rss_mib=144.6
+2026-12-21 00:41:44 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=4aa275cc43f3401c8c9c24c6c5f59f55 event=start
+2026-12-21 00:41:44 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=4aa275cc43f3401c8c9c24c6c5f59f55 elapsed_ms=277.2 backend_cpu_ms=156.2 backend_rss_mib=142.9
+2026-12-21 00:41:48 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=06cc9b685b544dc08870105603870231 event=start
+2026-12-21 00:41:48 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=06cc9b685b544dc08870105603870231 elapsed_ms=175.7 backend_cpu_ms=171.9 backend_rss_mib=143.3
+2026-12-21 00:41:51 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=c627eec4ee614010a73e00fbff97c510 event=start
+2026-12-21 00:41:52 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=c627eec4ee614010a73e00fbff97c510 elapsed_ms=248.3 backend_cpu_ms=281.2 backend_rss_mib=144.1
+2026-12-21 00:42:04 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=e58aa6a6d5f24f1dbb3aa5550fd13bde event=start
+2026-12-21 00:42:04 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=e58aa6a6d5f24f1dbb3aa5550fd13bde elapsed_ms=340.6 backend_cpu_ms=312.5 backend_rss_mib=146.0
+2026-12-21 00:42:11 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=50814d084fd64b4eb0a4a667ea6a1d20 event=start
+2026-12-21 00:42:12 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=50814d084fd64b4eb0a4a667ea6a1d20 elapsed_ms=271.4 backend_cpu_ms=265.6 backend_rss_mib=146.6
+2026-12-21 00:42:19 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=ee39dea9039c41058a76da84bab3bdf1 event=start
+2026-12-21 00:42:19 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=ee39dea9039c41058a76da84bab3bdf1 elapsed_ms=343.0 backend_cpu_ms=296.9 backend_rss_mib=147.0
+2026-12-21 00:42:26 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=f734a6994db34a6fb676aa36c645f6cc event=start
+2026-12-21 00:42:26 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=f734a6994db34a6fb676aa36c645f6cc elapsed_ms=318.4 backend_cpu_ms=312.5 backend_rss_mib=147.0
+2026-12-21 00:42:48 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=9459847b5ee44ab18c090f141398f5a0 event=start
+2026-12-21 00:42:48 [INFO] stage=thumbnail_studio_save project=11b548e40b524f939164c44d15efa15b job=9459847b5ee44ab18c090f141398f5a0 elapsed_ms=188.6 backend_cpu_ms=156.2 backend_rss_mib=148.0
+2026-12-21 00:57:52 [INFO] system event=shutdown

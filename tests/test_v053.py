@@ -191,8 +191,24 @@ class StorageTests(unittest.TestCase):
 
     def test_near_full_scheduler_and_summary(self):
         self.grace_off();p=self.seed();total=self.store.inventory(True)['total_bytes'];self.policy(limit_bytes=total)
-        self.assertGreaterEqual(self.client.get('/api/storage').json()['reclaimable_bytes'],768)
+        self.assertNotIn('reclaimable_bytes',self.client.get('/api/storage').json());self.assertGreaterEqual(self.preview()['projects']['bytes'],768)
         m.storage_admission_cleanup();self.assertFalse((self.project/p).exists())
+
+    def test_pin_and_policy_do_not_rescan(self):
+        self.grace_off();p=self.seed();initial=self.store.inventory(True)
+        self.store.last_scan=0
+        with patch.object(self.store,'inventory',wraps=self.store.inventory) as inv:
+            r=self.client.put(f'/api/projects/{p}/pin',json={'pinned':True})
+            self.assertEqual(r.status_code,200,r.text);self.assertTrue(r.json()['pinned']);self.assertEqual(r.json()['bytes'],initial['projects'][p]['bytes'])
+            inv.assert_not_called()
+            policy={**initial['policy'],'enabled':False}
+            r=self.client.put('/api/storage/policy',json=policy)
+            self.assertEqual(r.status_code,200,r.text);self.assertFalse(r.json()['policy']['enabled'])
+            inv.assert_called_once_with(allow_scan=False)
+            self.assertEqual(self.store.last_scan,0)
+            r=self.client.put(f'/api/projects/{p}/pin',json={'pinned':False})
+            self.assertEqual(r.status_code,200,r.text);self.assertFalse(r.json()['pinned'])
+            self.assertGreater(r.json()['expires_at'],time.time())
 
     def test_ffmpeg_cap_rejects_incomplete(self):
         token=WRITE_BUDGET.set(lambda:8*MiB+100)

@@ -1,3 +1,4 @@
+import re
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os, json, subprocess, sys, tempfile, time, urllib.request
@@ -50,9 +51,9 @@ try:
    page.get_by_label('Naskah referensi (opsional)').fill('Hook: Rambut lepek?')
    page.get_by_role('button',name='Naskah referensi').click()
    page.get_by_role('button',name='Pengaturan processing').click()
-   page.get_by_label('Whisper model').select_option('small-id')
-   page.get_by_label('Unmirror').uncheck()
-   page.get_by_label('Audio normalization').uncheck()
+   page.get_by_role('combobox',name='Whisper model').click();page.get_by_role('option',name=re.compile('(?i)small.*id')).click()
+   page.get_by_role('switch',name='Unmirror').click()
+   page.get_by_role('switch',name='Audio normalization').click()
    page.get_by_label('Kosakata khusus (opsional)').fill('Brand test')
    page.get_by_role('button',name='Pengaturan processing').click()
    page.locator('input[type=file]').set_input_files({'name':'sample.mp4','mimeType':'video/mp4','buffer':b'test'})

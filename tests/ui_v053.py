@@ -55,7 +55,8 @@ print(json.dumps(ids))
     assert dialog.locator(".storage-group").evaluate_all("(es)=>es.every(e=>e.getBoundingClientRect().height>=40)")
     dialog.get_by_role("button",name="Expand all").click();assert dialog.locator(".storage-item").count()==9
     dialog.get_by_role("button",name="Collapse all").click()
-    assert dialog.get_by_text("Reclaimable",exact=False).is_visible()
+    assert dialog.get_by_text("Reclaimable",exact=False).count()==0
+    assert dialog.locator(".storage-count").count()==3
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     assert dialog.evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
     page.screenshot(path=str(SCREEN/f"overview-{w}.png"))
@@ -75,9 +76,10 @@ print(json.dumps(ids))
     page.locator(".history-filters").get_by_role("button",name="All 4").click()
     page.get_by_role("button",name="Pinned demo · PAS").wait_for()
     assert page.locator(".history-row").count()==4
-    page.get_by_role("searchbox",name="Search projects").count() # input intentionally text
+    page.get_by_role("button",name="Search projects",exact=True).click()
     search=page.get_by_role("textbox",name="Search projects");search.fill("Active");assert page.locator(".history-row").count()==1;search.fill("")
-    page.get_by_role("combobox",name="Sort projects").select_option("largest")
+    page.get_by_role("button",name="Sort by Size",exact=True).click()
+    assert page.locator(".history-number").all_text_contents()==["1","2","3","4"]
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     assert page.locator(".history-table").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
     page.wait_for_function("Array.from(document.querySelectorAll('.history-thumbnail img')).some(i=>i.complete&&i.naturalWidth>0)")
@@ -92,9 +94,11 @@ print(json.dumps(ids))
      page.keyboard.press("Escape")
     trigger.click();dialog.get_by_role("tab",name="Retention").click()
     if w==1366:
-     dialog.get_by_role("combobox",name="Completed projects").select_option("14")
+     dialog.get_by_text("Completed projects",exact=True).click()
+     assert dialog.get_by_role("combobox",name="Completed projects").get_attribute("aria-expanded")=="false"
+     dialog.get_by_role("combobox",name="Completed projects").click();dialog.get_by_role("option",name="14",exact=True).click()
      page.wait_for_function("async()=> (await (await fetch('/api/storage')).json()).policy.completed_days===14")
-     dialog.get_by_role("combobox",name="Completed projects").select_option("7")
+     dialog.get_by_role("combobox",name="Completed projects").click();dialog.get_by_role("option",name="7",exact=True).click()
      page.wait_for_function("async()=> (await (await fetch('/api/storage')).json()).policy.completed_days===7")
     dialog.get_by_role("button",name="Done").click();dialog.wait_for(state="hidden")
     assert page.get_by_role("button",name="Import SRT",exact=True).is_visible()
@@ -104,6 +108,7 @@ print(json.dumps(ids))
    page=browser.new_page(viewport={"width":1366,"height":768})
    page.goto(URL);page.get_by_role("button",name="Project History",exact=True).click()
    page.get_by_role("button",name="Pin Soon demo",exact=True).click();page.get_by_role("button",name="Unpin Soon demo",exact=True).wait_for()
+   page.get_by_text("Project berhasil dipin.",exact=True).wait_for()
    assert api("/storage")["projects"][ids["Soon demo"]]["pinned"]
    page.get_by_role("button",name="Storage Management",exact=True).click();dialog=page.locator(".storage-dialog");dialog.get_by_role("tab",name="Cleanup").click()
    dialog.get_by_role("button",name="Clean selected").click();dialog.get_by_role("button",name="Batal").click()

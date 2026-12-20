@@ -5,7 +5,7 @@ from PIL import Image,ImageDraw
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 SCREEN=Path(os.getenv("AAS_SCREENSHOT_DIR",str(ROOT.parent/"ui052")));SCREEN.mkdir(exist_ok=True)
-URL="http://127.0.0.1:8000"
+URL="http://127.0.0.1:5173"
 def get(path):return json.load(urllib.request.urlopen(URL+"/api"+path))
 with tempfile.TemporaryDirectory() as td:
  env={**os.environ,"AAS_DATA_DIR":td,"AAS_MODELS_DIR":td}
@@ -17,7 +17,7 @@ import json,sys,subprocess
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from backend.main import app,get,put,folder
-c=TestClient(app,base_url="http://localhost:8000")
+c=TestClient(app,base_url="http://localhost:5173")
 with patch("backend.main.EXEC.submit"):
  r=c.post("/api/projects",data={"config":json.dumps({"product":"Cover Demo","problem":"Demo","framework":"PAS","reference_script":"Hook: Stop ngedit video kamu sendiri!"})},files={"video":("clip.mp4",b"demo","video/mp4")})
 assert r.status_code==201,r.text
@@ -28,7 +28,7 @@ print(p["id"])
 '''
  pid=subprocess.check_output([sys.executable,"-c",code,str(clip)],env=env,cwd=ROOT,text=True).strip().splitlines()[-1]
  base="/projects/"+pid+"/smart/studio"
- server=subprocess.Popen([sys.executable,"-m","uvicorn","backend.main:app","--host","127.0.0.1","--port","8000"],cwd=ROOT,env=env,stdout=open(SCREEN/"server.log","w"),stderr=subprocess.STDOUT)
+ server=subprocess.Popen([sys.executable,"-m","uvicorn","backend.main:app","--host","127.0.0.1","--port","5173"],cwd=ROOT,env=env,stdout=open(SCREEN/"server.log","w"),stderr=subprocess.STDOUT)
  try:
   for i in range(100):
    try:get("/health");break
@@ -53,17 +53,27 @@ print(p["id"])
     open_cover(page,w)
     assert page.locator(".cover-preset-grid .simple-template-card").count()==5
     assert page.locator("video").count()==1 and page.locator(".canvas-cover").count()==1
+    assert page.locator(".cover-studio details[open]").count()==0
     if w==1366:
      wait_saved(page)
      page.get_by_role("button",name="Editorial Highlight",exact=True).click();wait_saved(page)
      assert get(base)["design"]["name"]=="Editorial Highlight"
+     page.locator(".cover-studio summary").filter(has_text="Text Structure").filter(has_not_text="Hook").click()
      page.locator(".cover-block").nth(2).click()
-     text=page.get_by_label("Text block",exact=True)
+     text=page.locator(".cover-block textarea").nth(2)
      for value in ["Tanpa","Tanpa alat","Tanpa alat mahal"]:text.fill(value)
      assert page.get_by_role("button",name="Render final").is_disabled()
+     assert page.get_by_text("Unsaved changes",exact=True).is_visible()
+     page.locator("summary").filter(has_text="Spacing & Block Position").click()
      wait_saved(page)
+     assert page.locator(".cover-studio details[open]").count()==1
+     page.locator("summary").filter(has_text="Text Effects").click()
+     assert page.locator("details").filter(has=page.locator("summary").filter(has_text="Spacing & Block Position")).first.get_attribute("open") is None
      assert get(base)["design"]["blocks"][2]["text"]=="Tanpa alat mahal"
-     page.get_by_label("UPPERCASE",exact=True).check();wait_saved(page)
+     page.locator(".cover-studio summary").filter(has_text="Typography").click()
+     assert page.locator(".cover-studio details[open]").count()==1
+     assert page.get_by_role("combobox",name="Font weight").is_visible()
+     page.get_by_role("switch",name="UPPERCASE",exact=True).click();wait_saved(page)
      assert get(base)["design"]["blocks"][2]["uppercase"]
      page.get_by_role("button",name="Reset to Preset",exact=True).click();wait_saved(page)
      x=get(base)["design"];assert x["blocks"][2]["text"]=="Tanpa alat mahal" and not x["blocks"][2]["uppercase"]
@@ -74,7 +84,7 @@ print(p["id"])
      assert get(base)["design"]["composition"]=="cards"
      page.get_by_role("button",name="Split composition",exact=True).click();wait_saved(page)
      assert get(base)["design"]["composition"]=="split"
-     page.locator("summary").filter(has_text="Logo overlay").click()
+     page.locator("summary").filter(has_text="Logo Overlay").click()
      page.get_by_label("Upload logo (PNG)").set_input_files(str(asset));wait_saved(page)
      assert get(base)["design"]["logo"]
      page.screenshot(path=str(SCREEN/"composition-1366.png"))
@@ -88,11 +98,11 @@ print(p["id"])
      with Image.open(download.value.path()) as im:assert im.size==(1080,1920)
      page.reload();open_cover(page,w)
      assert get(base)["design"]["blocks"][2]["text"]=="Tanpa alat mahal"
-     page.get_by_label("Preset collection").select_option("legacy")
+     page.get_by_role("combobox",name="Preset collection").click();page.get_by_role("option",name="Legacy templates",exact=True).click()
      page.get_by_role("button",name="Editorial Serif Left",exact=True).wait_for(timeout=60000)
      page.get_by_role("button",name="Editorial Serif Left",exact=True).click();wait_saved(page)
      assert get(base)["legacy"]["name"]=="Editorial Serif Left" and get(base)["design"] is None
-     page.get_by_label("Preset collection").select_option("modern")
+     page.get_by_role("combobox",name="Preset collection").click();page.get_by_role("option",name="Modern Editorial",exact=True).click()
      page.get_by_role("button",name="Triple Impact",exact=False).first.click();wait_saved(page)
      assert get(base)["design"]["name"]=="Triple Impact"
      print("PASS gallery, rapid edits, reset, cards/split/logo, upload/manual source, JPG, reload, legacy switch",flush=True)

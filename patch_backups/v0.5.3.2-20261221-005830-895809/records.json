@@ -1,0 +1,67 @@
+{
+  "version": "0.5.3.2",
+  "status": "installed",
+  "files": {
+    "backend/launch.py": {
+      "before": "a1ec281fc88725a532ead083fabfc846f36c4f002c065425c5fb5c0ce56ab7a7",
+      "after": "154e18f7559fedd6735a1f9aaa2ebde80a59ee3ef7902df59597512efba8d6a8"
+    },
+    "backend/main.py": {
+      "before": "dec8ec761171009d0ff11b4f0ce81cf14b8f6e4a05f3f3777ec6fb88ee3bf5fd",
+      "after": "a41c44b90f3c5fafd48f30d3bf32dff72a6e269cd9363a6e40fc16653ddee4b4"
+    },
+    "frontend/dist/assets/index-D2BkLgHi.js": {
+      "before": null,
+      "after": "86833feb1aa158d728f4b51831e2b2776cde9e72854aa4d1f4962e559ce59078"
+    },
+    "frontend/dist/assets/index-LmglwCvA.css": {
+      "before": null,
+      "after": "0cd6cf1232e5fe88d8fbdc16547852620a98ef05ef6aed29185a74bd0ba8a510"
+    },
+    "frontend/dist/index.html": {
+      "before": "c9b6cd80c9a1c2c06c2a38fa381893506af5d47bc8402f0974b8868e10488048",
+      "after": "e8deffe53a878ce6dad6b7323907d90a83f67db781a23dcf1418b83a5f2b1787"
+    },
+    "frontend/package-lock.json": {
+      "before": "6afd8c4f0ef7c758f0aa74f2a40e38d38b45dab67203707fa760102a318cc213",
+      "after": "b1f14e88008440c5f20d05b75e574b20d7a5bbac21a4348b484e03bf700a930e"
+    },
+    "frontend/package.json": {
+      "before": "29dab4266a69608f65c1743bc1558864cdbaf6deb2b07b0f2fcc12b56cd41c25",
+      "after": "288109f6f15b7add887a1aba11c3c22274111c6931b1206e74477da6e5db97bd"
+    },
+    "frontend/src/Controls.tsx": {
+      "before": "df403ecc18dd4e522e9da6bb9c74b2a048c733e99a6777c484ac16e6f8e0b098",
+      "after": "e96391f0327f439990f469413822881b257ab1c986d8f152e357f909d3fe974b"
+    },
+    "frontend/src/SmartThumbnail.tsx": {
+      "before": "32dc3f3c90f235553729a6d169786a7f4650fbaf2cc6081c40d13a06d84a4289",
+      "after": "498cf292058dfd715aaf544f85cb1bf2310565612baebc926377bc4a7754f780"
+    },
+    "frontend/src/VisualStudio.tsx": {
+      "before": "c20cb075bd9f20fdf88ff7fbf4e47f142d71bfc680433a09b9d55ba02405221e",
+      "after": "624296d5eeb7055093889eb6f39f3ff9272a2d2fc453ddb96d44b73eea278c46"
+    },
+    "frontend/src/style.css": {
+      "before": "c0796be59d8f4ab2a68757f4e4e5330bd50c9ceedfdd71b3068f486494ac5405",
+      "after": "73a026009cfb1a0c128d4a6ecd2d48a7e99078c20541004a8dd37ccdb005dabc"
+    },
+    "tests/test_v044.py": {
+      "before": "b336b63af734517162f820125d1b6b6fea1f472b71513480fe71d2e2acffba1a",
+      "after": "d9e58f8bc59bf3c5a31c8ea7482664b201691ff9fae6fe2ed5bfcd475f8fd7c5"
+    },
+    "tests/ui_v051.py": {
+      "before": "c49224084cfeada8833ca328d336dd888ce141b8d3f3be2f5224c0e0cbf38db2",
+      "after": "4c92d08ab8961e762df03a2d26f0b73b5d8e58a4bb1f83b2bee890af3fe77857"
+    },
+    "tests/ui_v052.py": {
+      "before": "d2cafffa647fc503aa8bb9f7c444961472bb204ce5e52fcbb9c77413628d9669",
+      "after": "3c30383f7dedec7473b4d2828f543f9b71cb05e8461a5218e8d13c0a6029e230"
+    }
+  },
+  "data_snapshot_checksums": {
+    "studio.sqlite3": "ced941ed1dd4e4aae5b1b7097968d0adc4dd730f5a67e6ee2cf64837132559b3",
+    "visual_templates.json": "b822b636430336c8099218157e0a4fa824135aa0c51e6b045af2a85df405ccc2",
+    "storage_policy.json": "25cb245691bfaac3353b1c9bb5d27bcd0b22e6207791a261e8aef574c48f80a7"
+  }
+}

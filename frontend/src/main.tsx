@@ -1,3 +1,4 @@
+import {CompactSlider,ThemedSelect,ToggleSwitch} from './Controls'
 import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
@@ -9,7 +10,7 @@ import {SubtitleOverlay,type OverlayData} from './SubtitleOverlay'
 import {AppearanceToolbar,useAppearance} from './AppearanceToolbar'
 import {ToastProvider,useToast} from './Toast'
 import {SmartCaption} from './SmartCaption'
-import {StorageButton,StorageModal,ProjectHistory,storageApi,type StorageInfo,type Filter} from './StorageManagement'
+import {StorageButton,StorageModal,ProjectHistory,storageApi,type StorageInfo,type Filter,type Meta,type Policy,applyMeta} from './StorageManagement'
 
 type RenderConfig={style:string;caption_mode:'word'|'phrase';motion:boolean;auto_zoom:boolean;music:string|null;music_volume:number;noise_reduction:boolean}
 type ColorTreatment='natural'|'warm'|'vibrant'
@@ -65,17 +66,17 @@ async function api<T>(path:string,options?:RequestInit):Promise<T>{
   return res.json()
 }
 function Toggle({label,description,value,onChange,disabled=false}:{label:string;description?:string;value:boolean;onChange:(v:boolean)=>void;disabled?:boolean}){
-  return <label className="toggle-row"><div><strong>{label}</strong>{description&&<small>{description}</small>}</div><input className="switch" type="checkbox" checked={value} onChange={e=>onChange(e.target.checked)} disabled={disabled}/></label>
+  return <ToggleSwitch label={label} description={description} value={value} disabled={disabled} onChange={onChange}/>
 }
 function Badge({p}:{p:Project}){return <span className={'status '+p.status}><span/>{statusLabels[p.status]??p.status}</span>}
 function RenderOptions({value,onChange,health,disabled=false,afterProcessing=false}:{value:RenderConfig;onChange:(v:RenderConfig)=>void;health:Health|null;disabled?:boolean;afterProcessing?:boolean}){
   const set=<K extends keyof RenderConfig>(k:K,v:RenderConfig[K])=>onChange({...value,[k]:v})
   return <div className="render-options">
-    <label className="field">Editing style<select disabled={disabled} value={value.style} onChange={e=>set('style',e.target.value)}>{STYLES.map(s=><option key={s}>{s}</option>)}</select></label>
+    <ThemedSelect label="Editing style" disabled={disabled} value={value.style} options={STYLES.map(s=>[s,s])} onChange={v=>set('style',v)}/>
     <Toggle label="Motion graphics" description="Tipografi dan elemen narasi" value={value.motion} onChange={v=>set('motion',v)} disabled={disabled}/>
     <Toggle label="Contextual zoom" description="Penekanan narasi dan framing otomatis" value={value.auto_zoom} onChange={v=>set('auto_zoom',v)} disabled={disabled||!value.motion}/>
-    <label className="field"><span><Music2 size={15}/> Background music</span><select disabled={disabled} value={value.music??''} onChange={e=>set('music',e.target.value||null)}><option value="">Tanpa musik</option>{(health?.music??[]).map(m=><option key={m}>{m}</option>)}</select><small>Tambahkan file audio ke folder music/.</small></label>
-    {value.music&&<label className="field">Volume musik <strong>{value.music_volume}%</strong><input type="range" min="0" max="30" value={value.music_volume} disabled={disabled} onChange={e=>set('music_volume',Number(e.target.value))}/></label>}
+    <div className="field"><ThemedSelect label="Background music" disabled={disabled} value={value.music??''} options={[[ '', 'Tanpa musik'],...(health?.music??[]).map(m=>[m,m] as [string,string])]} onChange={v=>set('music',v||null)}/><small>Tambahkan file audio ke folder music/.</small></div>
+    {value.music&&<CompactSlider label="Volume musik" value={value.music_volume} min={0} max={30} unit="%" disabled={disabled} onChange={v=>set('music_volume',v)}/>}
     {afterProcessing&&<div className="smart-audio-options">
       <div className="smart-treatment-title"><AudioLines size={17}/><strong>Smart Audio</strong><span className="treatment-status">Auto</span></div>
       <small>{value.music&&value.music_volume>0?'Music ducking dan fade otomatis · limiter aktif.':'Limiter dan fade ringan untuk narasi.'} Diproses saat render final.</small>
@@ -139,7 +140,7 @@ function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file
         <button type="button" className="canvas-disclosure processing-disclosure" aria-expanded={advanced} aria-controls="processing-fields" onClick={()=>setAdvanced(v=>!v)}><Settings2 size={19}/><span><strong>Pengaturan processing</strong><small>{ASR_MODELS.find(([m])=>m===values.model)?.[1]??values.model} · Unmirror {values.unmirror?'ON':'OFF'} · {values.normalize_audio?'Audio normalized':'Original audio'}</small></span><ChevronDown size={17} className={advanced?'rotated':''}/></button>
         <div id="processing-fields" className="canvas-advanced" hidden={!advanced}>
           <div className="compact-toggles"><Toggle label="Unmirror" description="Balik rekaman kamera depan" value={values.unmirror} onChange={v=>set('unmirror',v)} disabled={working}/><Toggle label="Audio normalization" value={values.normalize_audio} onChange={v=>set('normalize_audio',v)} disabled={working}/></div>
-          <div><label className="field">Whisper model<select disabled={working} value={values.model} onChange={e=>set('model',e.target.value)}>{ASR_MODELS.map(([m,label])=><option key={m} value={m}>{label}{health?.models.includes(m)?' · tersedia':' · belum diunduh'}</option>)}</select></label><label className="field">Kosakata khusus (opsional)<textarea maxLength={300} rows={2} disabled={working} placeholder="Nama brand, nama produk, istilah Inggris dipisahkan koma" value={values.vocabulary} onChange={e=>set('vocabulary',e.target.value)}/><small>Membantu model mengenali istilah; bukan naskah yang dipaksakan.</small></label></div>
+          <div><ThemedSelect label="Whisper model" value={values.model} disabled={working} options={ASR_MODELS.map(([m,label])=>[m,label+(health?.models.includes(m)?' · tersedia':' · belum diunduh')])} onChange={v=>set('model',v)}/><label className="field">Kosakata khusus (opsional)<textarea maxLength={300} rows={2} disabled={working} placeholder="Nama brand, nama produk, istilah Inggris dipisahkan koma" value={values.vocabulary} onChange={e=>set('vocabulary',e.target.value)}/><small>Membantu model mengenali istilah; bukan naskah yang dipaksakan.</small></label></div>
         </div>
       </section>
       {health&&!health.ffmpeg&&<div className="notice danger" role="alert"><AlertTriangle size={18}/> FFmpeg belum tersedia. Jalankan setup.bat.</div>}
@@ -156,7 +157,28 @@ function App(){
   const [storageOpen,setStorageOpen]=useState(false)
   const [historyFilter,setHistoryFilter]=useState<Filter>('all')
   const [storageData,setStorageData]=useState<StorageInfo|null>(null)
-  async function refreshStorage(){try{setStorageData(await storageApi<StorageInfo>('/storage'))}catch(e){notify('error','Storage: '+String(e))}}
+  const storageEpoch=useRef(0),storageBusy=useRef(false)
+  const [storageMutating,setStorageMutating]=useState(false)
+  async function refreshStorage(){if(storageBusy.current)return;const n=++storageEpoch.current;try{const next=await storageApi<StorageInfo>('/storage');if(n===storageEpoch.current&&!storageBusy.current)setStorageData(next)}catch(e){if(n===storageEpoch.current)notify('error','Storage: '+String(e))}}
+  async function pinProject(id:string,pinned:boolean){
+    const previous=storageData?.projects[id];if(!previous||storageBusy.current||!storageData)return
+    storageBusy.current=true;setStorageMutating(true);++storageEpoch.current
+    const project=projects.find(p=>p.id===id),days=project?.status==='rendered'?storageData.policy.completed_days:storageData.policy.unfinished_days
+    const optimistic={...previous,pinned,state:pinned?'pinned':previous.active?'active':'normal',expires_at:pinned?previous.expires_at:Date.now()/1000+days*86400}
+    setStorageData(d=>d?applyMeta(d,id,optimistic):d)
+    try{const m=await storageApi<Meta>('/projects/'+id+'/pin','PUT',{pinned});setStorageData(d=>d?applyMeta(d,id,{...m,bytes:previous.bytes}):d);notify('success',pinned?'Project berhasil dipin.':'Project berhasil di-unpin.')}
+    catch(e){setStorageData(d=>d?applyMeta(d,id,previous):d);notify('error',String(e))}
+    finally{storageBusy.current=false;setStorageMutating(false)}
+  }
+  async function saveStoragePolicy(p:Partial<Policy>){
+    if(storageBusy.current||!storageData)throw Error('Perubahan storage sedang diproses.')
+    const previous=storageData;const policy={...previous.policy,...p}
+    storageBusy.current=true;setStorageMutating(true);++storageEpoch.current
+    setStorageData(d=>d?{...d,policy,percent:policy.limit_bytes?Math.round(d.total_bytes/policy.limit_bytes*1000)/10:null}:d)
+    try{const next=await storageApi<StorageInfo>('/storage/policy','PUT',policy);setStorageData(next)}
+    catch(e){setStorageData(previous);throw e}
+    finally{storageBusy.current=false;setStorageMutating(false)}
+  }
   useEffect(()=>{void refreshStorage();const t=setInterval(()=>void refreshStorage(),20000);return()=>clearInterval(t)},[])
   const [canvasMode,setCanvasMode]=useState<'video'|'cover'>('video')
   const [coverPicture,setCoverPicture]=useState('')
@@ -411,9 +433,9 @@ function App(){
         <StorageButton data={storageData} onClick={()=>setStorageOpen(true)}/>
         <AppearanceToolbar value={appearance} onChange={setAppearance}/>
       </nav>
-      <header className="topbar"><div className="topbar-title"><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span><h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1><p>{historyOpen?'Kelola project, status dan retensi.':p?p.original_name:'Siapkan video dan arah konten.'}</p></div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.3'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
-      <StorageModal open={storageOpen} data={storageData} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryOpen(true);setStorageOpen(false)}}/>
-      {historyOpen&&<ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={async(id,pinned)=>{try{await storageApi('/projects/'+id+'/pin','PUT',{pinned});await refreshStorage()}catch(e){notify('error',String(e))}}} busy={busy} working={working||deleting} statusLabels={statusLabels}/>}
+      <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.3'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
+      <StorageModal open={storageOpen} data={storageData} onSave={saveStoragePolicy} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryOpen(true);setStorageOpen(false)}}/>
+      {historyOpen&&<ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={pinProject} pinning={storageMutating} busy={busy} working={working||deleting} statusLabels={statusLabels}/>}
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
         <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{deleteTarget?.settings.product}</p></div></div>
         <p>Video sumber, preview, subtitle, dan data project akan dihapus permanen dari Studio.</p>
@@ -484,7 +506,7 @@ function App(){
               <details>
                 <summary><div className="asr-heading"><AudioLines size={20}/><div><h2>Transkripsi ulang</h2><p>Model aktif: {p.settings.model} · Tidak perlu upload atau cut video ulang</p></div></div><ChevronDown size={17}/></summary>
                 <div className="asr-body">
-                  <label className="field">Model Whisper<select disabled={isBusy||working||dirty||configDirty} value={asrModel} onChange={e=>setAsrModel(e.target.value)}>{ASR_MODELS.map(([m,label])=><option key={m} value={m}>{label}{health?.models.includes(m)?' · tersedia':' · belum diunduh'}</option>)}</select></label>
+                  <ThemedSelect label="Model Whisper" value={asrModel} disabled={isBusy||working||dirty||configDirty} options={ASR_MODELS.map(([m,label])=>[m,label+(health?.models.includes(m)?' · tersedia':' · belum diunduh')])} onChange={setAsrModel}/>
                   <label className="field">Kosakata khusus (opsional)<textarea disabled={isBusy||working||dirty||configDirty} maxLength={300} rows={2} placeholder="Contoh: nama brand, istilah produk" value={asrVocabulary} onChange={e=>setAsrVocabulary(e.target.value)}/><small>{p.settings.content_mode==='sharing'?'Judul video dapat membantu pengenalan istilah.':'Nama produk sudah disertakan otomatis sebagai petunjuk pengenalan.'}</small></label>
 {p.settings.content_mode!=='sharing'&&<label className="field">Naskah referensi (opsional)<textarea rows={5} maxLength={12000} value={asrScript} onChange={e=>setAsrScript(e.target.value)}/></label>}
                   {!health?.models.includes(asrModel)&&<div className="notice"><AlertTriangle size={16}/><span>Model belum tersedia. Jalankan <code>download-model.bat {asrModel}</code>, lalu Refresh status.</span></div>}

@@ -47,7 +47,14 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
     assert page.locator(".studio-gallery button").count()==5
     page.get_by_role("button",name="TikTok Viral",exact=True).click()
     page.get_by_text("All changes saved",exact=True).wait_for()
-    page.get_by_role("button",name="Typography",exact=True).click()
+    assert page.locator(".subtitle-inspector details[open]").count()==0
+    assert page.locator(".studio-effect-demo").count()==0
+    assert page.locator(".animation-options button").count()==6
+    page.locator(".subtitle-inspector summary").filter(has_text="Position").click()
+    page.get_by_role("button",name="Top",exact=True).click()
+    page.get_by_text("All changes saved",exact=True).wait_for()
+    page.locator(".subtitle-inspector summary").filter(has_text="Text Appearance").click()
+    assert page.locator(".subtitle-inspector details[open]").count()==1
     checkbox=page.get_by_role("button",name="UPPERCASE",exact=True)
     assert checkbox.get_attribute("aria-pressed")=="true";checkbox.click()
     assert page.get_by_role("button",name="Render final").is_disabled()
@@ -55,14 +62,20 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
     project=next(p for p in projects if p["settings"].get("content_mode","affiliate")=="sharing")
     state=get("/projects/"+project["id"]+"/subtitle-studio");assert not state["config"]["uppercase"]
     assert page.get_by_text("Font aktif: Oswald Bold (mendukung huruf kecil)").is_visible()
-    assert page.locator(".studio-size-header").get_by_role("button",name="UPPERCASE").count()==1
+    assert page.get_by_role("button",name="UPPERCASE",exact=True).count()==1
     if w==1366:
-     page.locator(".studio-size").scroll_into_view_if_needed();page.screenshot(path=str(SCREEN/"uppercase-off.png"))
+     page.locator("#studio-font-size").scroll_into_view_if_needed();page.screenshot(path=str(SCREEN/"uppercase-off.png"))
     checkbox.click();page.get_by_text("All changes saved",exact=True).wait_for()
-    page.get_by_role("button",name="Style",exact=True).click()
-    page.locator("summary").filter(has_text="Text Stroke").click()
+    page.get_by_role("button",name="Reset to Preset").click();page.get_by_text("All changes saved",exact=True).wait_for()
+    page.get_by_role("button",name="Advanced",exact=True).click()
+    assert page.locator(".subtitle-inspector details[open]").count()==0
+    page.locator(".subtitle-inspector summary").filter(has_text="Typography").click()
+    assert page.get_by_role("combobox",name="Font family").is_visible()
+    assert page.get_by_role("combobox",name="Font weight").count()==0
+    page.locator(".subtitle-inspector summary").filter(has_text="Text Effects").click()
+    assert page.locator(".subtitle-inspector details[open]").count()==1
     # Set multiple values rapidly; verify latest persisted.
-    slider=page.get_by_label("Thickness",exact=False)
+    slider=page.get_by_label("Text Stroke",exact=True)
     slider.evaluate("(e)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(e,'12');e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}")
     page.get_by_text("All changes saved",exact=True).wait_for()
     state=get("/projects/"+project["id"]+"/subtitle-studio")
@@ -91,7 +104,12 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
      page.get_by_role("button",name="Minimal Dark",exact=True).click();page.get_by_text("All changes saved",exact=True).wait_for()
      state=get("/projects/"+project["id"]+"/subtitle-studio");assert state["config"]["box_text"]=="#000000" and state["config"]["box_color"]=="#ffffff" and state["config"]["shadow"]==3
      page.locator("video").evaluate("(v)=>{v.currentTime=.8;v.pause()}");page.locator(".studio-effects").first.scroll_into_view_if_needed();page.wait_for_timeout(400);page.screenshot(path=str(SCREEN/"minimal-dark.png"))
-     page.get_by_label("Active Box",exact=False).first.evaluate("(e)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(e,'#ff2244');e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}")
+     page.get_by_role("button",name="Basic",exact=True).click()
+     assert page.locator(".subtitle-inspector details[open]").count()==0
+     page.locator(".subtitle-inspector summary").filter(has_text="Text Appearance").click()
+     page.get_by_role("button",name="Custom Active Box",exact=True).click()
+     page.get_by_role("textbox",name="Active Box HEX").fill("#FF2244")
+     page.get_by_role("button",name="Done",exact=True).click()
      page.get_by_text("All changes saved",exact=True).wait_for()
      state=get("/projects/"+project["id"]+"/subtitle-studio");assert state["config"]["box_color"]=="#ff2244" and state["config"]["box_text"]=="#000000"
      page.get_by_role("button",name="Reset to Preset").click();page.get_by_text("All changes saved",exact=True).wait_for()
