@@ -3,6 +3,10 @@ from __future__ import annotations
 import json, math, os, re, shutil, subprocess
 from pathlib import Path
 from typing import Callable
+from contextvars import ContextVar
+
+# Per editing worker: optional maximum writable bytes for each FFmpeg output.
+WRITE_BUDGET=ContextVar("ffmpeg_write_budget",default=None)
 
 Progress = Callable[[float, str], None]
 THREADS = os.environ.get("AAS_FFMPEG_THREADS", "4")
@@ -32,6 +36,14 @@ def run_ffmpeg(args: list[str], cwd: Path, seconds: float, progress: Progress | 
                label: str = "FFmpeg") -> None:
     cwd.mkdir(parents=True, exist_ok=True)
     log = cwd / "ffmpeg.log"
+    budget=WRITE_BUDGET.get()
+    cap=None
+    if budget is not None:
+        # Leave room for mux trailer/faststart and never publish a truncated
+        # success if FFmpeg stops early because of -fs.
+        cap=budget()-8*1024**2
+        if cap<=0:raise RuntimeError("Storage tidak cukup untuk FFmpeg.")
+        args=[*args[:-1],"-fs",str(cap),args[-1]]
     cmd = [binary("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-loglevel", "warning",
            "-filter_threads", THREADS, "-filter_complex_threads", THREADS,
            "-progress", "pipe:1", "-nostats", *args]
@@ -45,9 +57,15 @@ def run_ffmpeg(args: list[str], cwd: Path, seconds: float, progress: Progress | 
                         progress(min(0.99, max(0, int(line.split("=")[1]) / 1e6 / max(seconds, .1))), label)
                     except ValueError:
                         pass
+                    except BaseException:
+                        proc.kill();proc.wait();raise
             code = proc.wait()
     if code:
         raise RuntimeError(f"{label} gagal (FFmpeg {code}): {log.read_text(encoding='utf-8', errors='replace')[-3500:]}")
+    if cap is not None:
+        output=cwd/args[-1]
+        if output.is_file() and (output.stat().st_size>=cap or duration(output)<seconds-max(.2,2/30)):
+            raise RuntimeError("Storage limit tercapai; hasil FFmpeg tidak lengkap.")
     if progress:
         progress(1, label)
 
@@ -127,7 +145,7 @@ def prepare(original: Path, folder: Path, settings: dict, progress: Progress) ->
         done += length
     (work/"concat.txt").write_text("".join("file '"+name+"'\n" for name in names),encoding="utf-8")
     run_ffmpeg(["-f","concat","-safe","1","-i","concat.txt","-c","copy","joined.mp4"],
-               work,clip_seconds,label="Menggabungkan video")
+               work,clip_seconds,lambda _,msg:progress(.85,msg),label="Menggabungkan video")
     joined = work/"joined.mp4"
     actual = duration(joined)
     tmp = folder/"prepared.tmp.mp4"

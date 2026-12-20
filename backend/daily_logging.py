@@ -10,11 +10,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 class DailyHandler(logging.Handler):
-    def __init__(self, directory, clock=date.today):
+    def __init__(self, directory, clock=date.today, retention_days=7):
         super().__init__()
         self.directory=Path(directory)
         self.directory.mkdir(parents=True,exist_ok=True)
         self.clock=clock
+        self.retention_days=retention_days
         self.day=None
         self.stream=None
         self.rotate()
@@ -24,11 +25,11 @@ class DailyHandler(logging.Handler):
             if day==self.day:return
             if self.stream:self.stream.close()
             self.stream=None
-            cutoff=day-timedelta(days=7)
+            cutoff=day-timedelta(days=self.retention_days or 365000)
             for p in self.directory.glob("????-??-??.log"):
                 if p.is_symlink() or not p.is_file() or not re.fullmatch(r"\d{4}-\d{2}-\d{2}\.log",p.name):continue
                 try:
-                    if date.fromisoformat(p.stem)<=cutoff:p.unlink()
+                    if self.retention_days is not None and date.fromisoformat(p.stem)<=cutoff:p.unlink()
                 except (ValueError,OSError):pass
             self.stream=(self.directory/f"{day.isoformat()}.log").open("a",encoding="utf-8")
             self.day=day
@@ -47,10 +48,10 @@ class DailyHandler(logging.Handler):
 LOG=logging.getLogger("aas")
 LOG.setLevel(logging.INFO)
 LOG.propagate=False
-def configure(directory):
+def configure(directory, retention_days=7):
     for h in list(LOG.handlers):
         LOG.removeHandler(h);h.close()
-    h=DailyHandler(directory)
+    h=DailyHandler(directory,retention_days=retention_days)
     h.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s",datefmt="%Y-%m-%d %H:%M:%S"))
     LOG.addHandler(h)
     return h

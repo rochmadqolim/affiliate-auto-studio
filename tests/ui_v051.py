@@ -38,7 +38,7 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
     page=browser.new_page(viewport={"width":w,"height":h},is_mobile=w<650,has_touch=w<650)
     errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
     page.goto("http://127.0.0.1:8765")
-    if w<650:page.get_by_role("button",name="Buka sidebar").click()
+    page.get_by_role("button",name="Project History",exact=True).click()
     page.get_by_role("button",name="Studio Sharing · Sharing",exact=True).click()
     page.get_by_role("button",name="Design",exact=True).click()
     page.get_by_role("button",name="TikTok Viral",exact=True).wait_for()
@@ -104,11 +104,12 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
      assert page.locator(".realtime-subtitle canvas").evaluate("(c)=>c.width")<1080
      page.locator("video").evaluate("(v)=>v.pause()")
      page.wait_for_function("document.querySelectorAll('.studio-sample[data-animating=true]').length>0")
-     page.reload();page.get_by_role("button",name="Studio Sharing · Sharing",exact=True).click();page.get_by_role("button",name="Design",exact=True).click();page.get_by_role("button",name="Reels Karaoke",exact=True).wait_for()
+     page.reload();page.get_by_role("button",name="Project History",exact=True).click();page.get_by_role("button",name="Studio Sharing · Sharing",exact=True).click();page.get_by_role("button",name="Design",exact=True).click();page.get_by_role("button",name="Reels Karaoke",exact=True).wait_for()
      assert page.get_by_role("button",name="Reels Karaoke",exact=True).get_attribute("aria-pressed")=="true"
      print("Minimal Dark independent color / sample pause-resume / adaptive canvas / persisted reload PASS",flush=True)
+     page.get_by_role("button",name="Project History",exact=True).click()
      page.get_by_role("button",name="Studio Affiliate · PAS",exact=True).click()
-     assert page.get_by_role("button",name="Import SRT",exact=True).is_visible()
+     page.get_by_role("button",name="Import SRT",exact=True).wait_for()
      page.get_by_role("button",name="Design",exact=True).click()
      page.get_by_role("button",name="Cover",exact=True).wait_for()
      page.get_by_role("button",name="TikTok Viral",exact=True).wait_for()

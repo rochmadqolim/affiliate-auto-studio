@@ -56,4 +56,4 @@ class MinimalWorkspaceTests(unittest.TestCase):
         self.assertEqual(hook_for(p),CUES[0]["text"])
 
     def test_version(self):
-        self.assertEqual(self.client.get("/api/health").json()["version"],"0.5.2")
+        self.assertEqual(self.client.get("/api/health").json()["version"],"0.5.3")

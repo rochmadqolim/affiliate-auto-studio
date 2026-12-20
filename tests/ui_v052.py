@@ -38,7 +38,7 @@ print(p["id"])
    browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-dev-shm-usage"])
    def open_cover(page,w):
     page.goto(URL)
-    if w<650:page.get_by_role("button",name="Buka sidebar").click()
+    page.get_by_role("button",name="Project History",exact=True).click()
     page.get_by_role("button",name="Cover Demo · PAS",exact=True).click()
     page.get_by_role("button",name="Design",exact=True).click()
     page.get_by_role("button",name="Cover",exact=True).click()

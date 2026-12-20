@@ -9,6 +9,7 @@ import {SubtitleOverlay,type OverlayData} from './SubtitleOverlay'
 import {AppearanceToolbar,useAppearance} from './AppearanceToolbar'
 import {ToastProvider,useToast} from './Toast'
 import {SmartCaption} from './SmartCaption'
+import {StorageButton,StorageModal,ProjectHistory,storageApi,type StorageInfo,type Filter} from './StorageManagement'
 
 type RenderConfig={style:string;caption_mode:'word'|'phrase';motion:boolean;auto_zoom:boolean;music:string|null;music_volume:number;noise_reduction:boolean}
 type ColorTreatment='natural'|'warm'|'vibrant'
@@ -151,25 +152,12 @@ function App(){
   const [appearance,setAppearance]=useAppearance()
   const notify=useToast()
   const [tab,setTab]=useState<WorkspaceTab>('review')
-  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width:1100px)').matches)
-  const [mobile,setMobile]=useState(()=>window.matchMedia('(max-width:650px)').matches)
-  const [drawerOpen,setDrawerOpen]=useState(false)
-  const mobileMenu=useRef<HTMLButtonElement>(null)
-  const drawerClose=useRef<HTMLButtonElement>(null)
-  useEffect(()=>{
-    const narrow=window.matchMedia('(max-width:650px)'), compact=window.matchMedia('(max-width:1100px)')
-    const onMobile=()=>{setMobile(narrow.matches);setDrawerOpen(false)}
-    const onCompact=()=>setSidebarCollapsed(compact.matches)
-    narrow.addEventListener('change',onMobile);compact.addEventListener('change',onCompact)
-    return()=>{narrow.removeEventListener('change',onMobile);compact.removeEventListener('change',onCompact)}
-  },[])
-  useEffect(()=>{
-    if(!drawerOpen||!mobile)return
-    drawerClose.current?.focus()
-    const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){setDrawerOpen(false);requestAnimationFrame(()=>mobileMenu.current?.focus())}}
-    window.addEventListener('keydown',close)
-    return()=>window.removeEventListener('keydown',close)
-  },[drawerOpen,mobile])
+  const [historyOpen,setHistoryOpen]=useState(false)
+  const [storageOpen,setStorageOpen]=useState(false)
+  const [historyFilter,setHistoryFilter]=useState<Filter>('all')
+  const [storageData,setStorageData]=useState<StorageInfo|null>(null)
+  async function refreshStorage(){try{setStorageData(await storageApi<StorageInfo>('/storage'))}catch(e){notify('error','Storage: '+String(e))}}
+  useEffect(()=>{void refreshStorage();const t=setInterval(()=>void refreshStorage(),20000);return()=>clearInterval(t)},[])
   const [canvasMode,setCanvasMode]=useState<'video'|'cover'>('video')
   const [coverPicture,setCoverPicture]=useState('')
   const [designProject,setDesignProject]=useState<string|null>(null)
@@ -178,6 +166,7 @@ function App(){
   const [projects,setProjects]=useState<Project[]>([])
   const [health,setHealth]=useState<Health|null>(null)
   const [selected,setSelected]=useState<string|null>(null)
+  useEffect(()=>{if(!selected)return;const pulse=()=>void storageApi('/projects/'+selected+'/lease','POST').catch(()=>{});pulse();const t=setInterval(pulse,30000);const resume=()=>{if(document.visibilityState==='visible')pulse()};document.addEventListener('visibilitychange',resume);window.addEventListener('focus',pulse);return()=>{clearInterval(t);document.removeEventListener('visibilitychange',resume);window.removeEventListener('focus',pulse)}},[selected])
   const [draft,setDraft]=useState<Cue[]>([])
   const [revision,setRevision]=useState(-1)
   const [renderConfig,setRenderConfig]=useState<RenderConfig>(BASE)
@@ -289,9 +278,13 @@ function App(){
     if(p){setAsrModel(p.settings.model);setAsrVocabulary(p.settings.vocabulary??'');setAsrScript(p.settings.reference_script??'')}
   },[p?.id,p?.settings.model,p?.settings.vocabulary,p?.settings.reference_script])
   const replaceProject=(next:Project)=>{statusHistory.current.set(next.id,next.status);setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
-  const choose=(id:string|null)=>{if(studioPending){notify('info','Tunggu penyimpanan Design Studio.');return}
+  const chooseGeneration=useRef(0)
+  const choose=async(id:string|null)=>{if(studioPending){notify('info','Tunggu penyimpanan Design Studio.');return}
     if((dirty||configDirty||colorDirty||profileChoice)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
-    setDrawerOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null
+    const generation=++chooseGeneration.current
+    if(id){try{await storageApi('/projects/'+id+'/lease','POST')}catch(e){notify('error',String(e));void refresh();void refreshStorage();return}}
+    if(generation!==chooseGeneration.current)return
+    setHistoryOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null
   }
   useEffect(()=>{
     const dialog=deleteDialog.current
@@ -328,7 +321,7 @@ function App(){
       setDeleteOpen(false)
       notify('success',label+' · '+(deleteOutputs?'Project dan output terkait dihapus.':'Project dihapus. Output final dan thumbnail tetap tersimpan di folder output.'))
       if(result.cleanup_pending.length)notify('warning','Project dihapus, tetapi pembersihan folder belum selesai. Periksa log: '+result.cleanup_pending.join(', '))
-      void refresh()
+      void refresh();void refreshStorage()
     }catch(e){setDeleteError((e as Error).message)}
     finally{setDeleting(false);setWorking(false)}
   }
@@ -410,26 +403,17 @@ function App(){
   const activeWord=currentCue&&renderConfig.caption_mode==='word'?activeWordIndex(currentCue,currentTime):-1
   const stages=[{label:'Preprocessing',icon:Scissors},{label:'Transkripsi',icon:AudioLines},{label:'Review',icon:Captions},{label:'Rendering',icon:Film}]
   const stageIndex=p?(['prepare','transcribe','review','render','done'].indexOf(p.stage)):0
-  return <div className={'app workspace-shell '+(p?'project-workspace ':'new-workspace ')+(!mobile&&sidebarCollapsed?'sidebar-collapsed':'')+(mobile&&drawerOpen?' mobile-drawer-open':'')}>
-    {mobile&&drawerOpen&&<button type="button" className="drawer-scrim" aria-label="Tutup menu" onClick={()=>{setDrawerOpen(false);requestAnimationFrame(()=>mobileMenu.current?.focus())}}/>}
-    <aside className="sidebar" id="studio-sidebar" aria-label="Project navigation" inert={mobile&&!drawerOpen}>
-      {mobile&&<button type="button" ref={drawerClose} className="drawer-close icon-btn" aria-label="Tutup sidebar" onClick={()=>{setDrawerOpen(false);requestAnimationFrame(()=>mobileMenu.current?.focus())}}><X size={20}/></button>}
-      <button className="sidebar-toggle icon-btn" title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} aria-label={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} onClick={()=>setSidebarCollapsed(x=>!x)}>{sidebarCollapsed?<PanelLeftOpen size={19}/>:<PanelLeftClose size={19}/>}</button>
-      <div className="brand"><div className="brand-mark"><Clapperboard size={24}/></div><div><strong>Affiliate</strong><span>Auto Studio</span></div></div>
-      <button className={'new-button '+(!selected?'selected':'')} disabled={working} aria-label="Project baru" onClick={()=>choose(null)}><Plus size={19}/><span>Project baru</span></button>
-      <div className="sidebar-heading"><History size={15}/><label>Project history</label><span>{projects.length}</span></div>
-      <div className="project-list">{projects.length===0?<p>Belum ada project.</p>:projects.map(item=>
-        <div key={item.id} className={'project-row '+(item.id===selected?'active':'')}>
-          <button title={item.settings.product+' · '+item.settings.framework+' · '+statusLabels[item.status]} aria-label={item.settings.product+' · '+item.settings.framework} onClick={()=>choose(item.id)} disabled={working} className={'project-item '+(item.id===selected?'active':'')}>
-            <div className="project-icon"><Film size={17}/></div><div><strong>{item.settings.product}</strong><small>{item.settings.framework} · {statusLabels[item.status]}</small></div>
-            {item.status==='rendered'&&<CheckCircle2 size={14} className="success-icon"/>}
-          </button>
-          <button type="button" className="project-trash icon-btn" title={busy(item)?'Project sedang diproses':'Hapus '+item.settings.product} aria-label={'Hapus project '+item.settings.product} disabled={working||busy(item)||deleting} onClick={()=>openDelete(item)}><Trash2 size={15}/></button>
-        </div>)}</div>
-      <div className="side-footer"><div className="offline"><CloudOff size={17}/><strong>Local studio</strong><span className="online-dot"/></div><div className="health-row"><span>FFmpeg</span><strong className={health?.ffmpeg?'ok':'muted'}>{health?.ffmpeg?'Ready':'Not ready'}</strong></div><div className="health-row"><span>Whisper</span><strong className={health?.models.length?'ok':'muted'}>{health?.models.length?health.models.join(', '):'Setup needed'}</strong></div><button className="text-btn" onClick={()=>void refresh()}><RefreshCw size={13}/> Refresh status</button><small>v{health?.version??'0.5.1'} · Offline-first</small></div>
-    </aside>
-    <main className="main" inert={mobile&&drawerOpen}>
-      <header className="topbar">{mobile&&<button type="button" ref={mobileMenu} className="mobile-menu icon-btn" aria-label="Buka sidebar" aria-controls="studio-sidebar" aria-expanded={drawerOpen} onClick={()=>setDrawerOpen(true)}><PanelLeftOpen size={22}/></button>}<div className="topbar-title"><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {p?'PROJECT':'NEW PROJECT'}</span><h1>{p?p.settings.product:'Buat project baru'}</h1><p>{p?p.original_name:'Siapkan video dan arah konten.'}</p></div><div className="header-right">{p&&<Badge p={p}/>}<AppearanceToolbar value={appearance} onChange={setAppearance}/></div></header>
+  return <div className={'app workspace-shell sidebar-free '+(p?'project-workspace ':'new-workspace ')}>
+    <main className="main">
+      <nav className="studio-navigation" aria-label="Project navigation">
+        <div className="nav-brand"><div className="brand-mark"><Clapperboard size={19}/></div><strong>Affiliate Auto Studio</strong></div>
+        <div className="nav-links"><button className={!historyOpen&&!p?'selected':''} disabled={working} onClick={()=>choose(null)} aria-label="Project baru"><Plus size={17}/><span>New Project</span></button><button className={historyOpen?'selected':''} disabled={working} onClick={()=>{setHistoryOpen(v=>!v);void refresh();void refreshStorage()}} aria-label="Project History"><History size={17}/><span>Project History</span></button></div>
+        <StorageButton data={storageData} onClick={()=>setStorageOpen(true)}/>
+        <AppearanceToolbar value={appearance} onChange={setAppearance}/>
+      </nav>
+      <header className="topbar"><div className="topbar-title"><span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span><h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1><p>{historyOpen?'Kelola project, status dan retensi.':p?p.original_name:'Siapkan video dan arah konten.'}</p></div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.3'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
+      <StorageModal open={storageOpen} data={storageData} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryOpen(true);setStorageOpen(false)}}/>
+      {historyOpen&&<ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={async(id,pinned)=>{try{await storageApi('/projects/'+id+'/pin','PUT',{pinned});await refreshStorage()}catch(e){notify('error',String(e))}}} busy={busy} working={working||deleting} statusLabels={statusLabels}/>}
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
         <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{deleteTarget?.settings.product}</p></div></div>
         <p>Video sumber, preview, subtitle, dan data project akan dihapus permanen dari Studio.</p>
@@ -438,6 +422,7 @@ function App(){
         {deleteTarget&&busy(deleteTarget)&&<p className="delete-warning">Project sedang diproses. Tunggu hingga selesai.</p>}
         <div className="delete-actions"><button className="secondary" autoFocus disabled={deleting} onClick={()=>setDeleteOpen(false)}>Batal</button><button className="delete-confirm" disabled={deleting||working||!deleteTarget||busy(deleteTarget)} onClick={()=>void deleteProject()}>{deleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {deleting?'Menghapus…':'Hapus permanen'}</button></div>
       </dialog>
+      <div className="workspace-content" hidden={historyOpen}>
       {!p?<NewProject health={health} onCreate={create} working={working}/>:<>
         <div className="steps">{stages.map(({label,icon:Icon},i)=><div key={label} className={'step '+(stageIndex>=i?'current':'')+(stageIndex>i?' complete':'')}><div className="step-icon">{stageIndex>i?<Check size={15}/>:<Icon size={17}/>}</div><span>{label}</span>{i!==3&&<div className="step-line"/>}</div>)}</div>
         {isBusy&&<section className="panel progress-card"><div className="progress-head"><div className="working-icon"><LoaderCircle className="spin" size={25}/></div><div><h2>{p.message}</h2><p>Proses berlangsung di laptop. Biarkan server tetap berjalan.</p></div><strong>{p.progress}%</strong></div><div className="progress-track"><div style={{width:p.progress+'%'}}/></div></section>}
@@ -559,6 +544,7 @@ function App(){
           <button className="primary" disabled={studioPending||!approved||dirty||configDirty||colorDirty||!!profileChoice||isBusy||working} onClick={()=>{switchTab('exports');void action(()=>api('/projects/'+p.id+'/render',payload({revision,visual_revision:p.visual_revision??0})))}}><Film size={17}/>{p.outputs.length?'Render ulang':'Render final'}<ArrowRight size={16}/></button>
         </footer>}
       </>}
+      </div>
     </main>
   </div>
 }

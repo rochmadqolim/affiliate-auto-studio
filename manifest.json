@@ -1,8 +1,0 @@
-{
-  "backend/main.py": "fa21fce25204f76bf3dd173ec1c32a4575cb479b9e345084c4b5e09a9e5c20eb",
-  "frontend/src/main.tsx": "fc55bcf8960fa1cd495cbc6b57dcac94628ea07b7202a957c62ccc768dfe6e70",
-  "frontend/src/VisualStudio.tsx": "e3e457a45276cffa54b6a56c970f8b306ca1537d6e5e3dd629b8e77384182b85",
-  "frontend/dist/index.html": "70bd511679b75d3f884d0aaa170ecd55ea5236ba5c4b150de64d5fd1e9d0b834",
-  "frontend/dist/assets/index-v022-eb98c92a55.js": "eb98c92a5596b1b26203556a2eff3e44f2ee418cd9db22a578fe9d11ae0de119",
-  "frontend/dist/assets/index-CqnuHTxX.css": "9b4f7e0318dd93aa17deb7e4e97cf14a2603fdd2ddeaef255ae374383844c4f8"
-}

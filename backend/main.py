@@ -5,13 +5,16 @@ from datetime import datetime
 from pathlib import Path
 from threading import RLock, Event, Thread
 from typing import Literal
+import sys
+from starlette.concurrency import run_in_threadpool
+from backend.storage import Storage, Policy, MiB, safe_path, safe_tree, size as storage_size
 import logging, copy, json, os, re, shutil, sqlite3, subprocess, uuid, time, tempfile
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, ValidationError
-from engine.video import binary, duration, prepare
+from engine.video import binary, duration, prepare, WRITE_BUDGET
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
@@ -40,7 +43,7 @@ DB=DATA/"studio.sqlite3"
 TEMPLATES=TemplateStore(DATA/"visual_templates.json")
 
 VISUAL_LOCK=RLock()
-LOG_HANDLER=configure(DATA/"logs")
+LOG_HANDLER=configure(DATA/"logs", retention_days=None)
 for p in (PROJECTS,OUTPUT,MUSIC,MODELS):
     p.mkdir(parents=True,exist_ok=True)
 LOCK=RLock()
@@ -153,6 +156,7 @@ def init():
                             error="Interrupted",updated_at=now())
                 con.execute("UPDATE projects SET updated=?,body=? WHERE id=?",(data["updated_at"],json.dumps(data),pid))
 init()
+STORAGE=Storage(sys.modules[__name__])
 
 def get(pid:str) -> dict:
     with LOCK,connect() as con:
@@ -230,6 +234,7 @@ def progress(pid,base,span):
         value=round(base+span*max(0,min(1,fraction)))
         t=time.monotonic()
         if t-last[0]>.75 or value>=base+span:
+            STORAGE.check(pid=pid,force=False)
             update(pid,progress=value,message=message)
             last[:]=[t,value]
     return cb
@@ -270,10 +275,12 @@ def transcribe_prepared(pid,prepared,total,settings,base,span):
 
 def process_job(pid):
     p=get(pid); f=folder(pid); phase="prepare"
+    budget_token=WRITE_BUDGET.set(lambda:STORAGE.available(pid))
     try:
         update(pid,status="processing",progress=0,message="Memeriksa video",error=None,stage=phase)
         prepared=f/"prepared.mp4"
         if not prepared.exists():
+            if STORAGE.read()["policy"]["limit_bytes"]:STORAGE.check(int(duration(f/p["original_file"])*8*MiB),pid)
             with measured("preprocess",pid):
                 prepared=prepare(f/p["original_file"],f,p["settings"],progress(pid,0,55))
         total=duration(prepared)
@@ -286,10 +293,20 @@ def process_job(pid):
             p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="whisper",
                      status="needs_review",stage="review",progress=100,message="Review subtitle sebelum render",error=None)
             save_review_files(p,original=True)
+            STORAGE.check(pid=pid)
             put(p)
     except Exception as exc:
         LOG.exception("process failed project=%s stage=%s",pid,phase)
         update(pid,status="error",stage=phase,message=str(exc)[:2000],error=str(exc)[:4000])
+    finally:
+        WRITE_BUDGET.reset(budget_token)
+        for path in (f/"work",f/"prepared.tmp.mp4"):
+            if not STORAGE.protected_path(path) and safe_tree(path):
+                try:
+                    if path.is_dir():shutil.rmtree(path)
+                    else:path.unlink()
+                except OSError:LOG.exception("temporary cleanup failed")
+        STORAGE.release(pid)
 
 def backup_transcript(p):
     if not p["cues"]:
@@ -316,6 +333,7 @@ def retranscribe_job(pid,settings,previous_status,previous_stage):
             raise RuntimeError("Model tidak mendeteksi ucapan. Subtitle sebelumnya tetap disimpan.")
         with LOCK:
             p=get(pid)
+            STORAGE.check(2*MiB,pid)
             backup_transcript(p)
             p["settings"].update(model=settings["model"],vocabulary=settings.get("vocabulary",""),reference_script=settings.get("reference_script",""))
             p.update(cues=cues,duration=total,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,
@@ -328,9 +346,12 @@ def retranscribe_job(pid,settings,previous_status,previous_stage):
         # Inference errors do not change the existing reviewed captions/approval.
         update(pid,status=previous_status,stage=previous_stage,progress=100,
                message="Transkripsi ulang gagal: "+str(exc)[:1900],error=str(exc)[:4000])
+    finally:
+        STORAGE.release(pid)
 
 def render_job(pid):
-    out=None
+    out=None;committed=False
+    budget_token=WRITE_BUDGET.set(lambda:STORAGE.available(pid))
     try:
         p=get(pid)
         music=resolve_music(p["settings"]["music"])
@@ -385,6 +406,7 @@ def render_job(pid):
         LOG.info("render output project=%s bytes=%s duration_s=%.3f",pid,final.stat().st_size,total)
         if not final.exists() or final.stat().st_size==0:
             raise RuntimeError("Hasil render tidak ditemukan.")
+        STORAGE.check(pid=pid)
         final=final.rename(out/video_name)
         with LOCK:
             p=get(pid)
@@ -396,12 +418,16 @@ def render_job(pid):
                 if not sharing.is_sharing(s): ensure_caption(p)
             except Exception:
                 LOG.exception("smart caption initialization failed project=%s",pid)
-            put(p)
+            put(p);committed=True
     except Exception as exc:
         LOG.exception("render failed project=%s",pid)
-        if out:
-            (out/"render-error.txt").write_text(str(exc),encoding="utf-8")
+        if out and not committed and safe_tree(out):
+            try:shutil.rmtree(out)
+            except OSError:LOG.exception("failed render temporary output cleanup failed")
         update(pid,status="error",stage="render",message=str(exc)[:2000],error=str(exc)[:4000])
+    finally:
+        WRITE_BUDGET.reset(budget_token)
+        STORAGE.release(pid)
 
 @asynccontextmanager
 async def lifespan(app):
@@ -412,24 +438,17 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.5.2 logical_cpus=%s",os.cpu_count())
+    def storage_tick():
+        STORAGE.tick()
+        while not stop.wait(3600):STORAGE.tick()
+    storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
+    storage_thread.start()
+    LOG.info("system event=start version=0.5.3 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
-        stop.set();thread.join(timeout=1)
+        stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.2",lifespan=lifespan)
-# app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
-app.add_middleware(
-    TrustedHostMiddleware,
-    allowed_hosts=launcher_hosts([
-        "localhost",
-        "127.0.0.1",
-        "[::1]",
-        "192.168.100.95"
-    ])
-)
-
-@app.middleware("http")
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.3",lifespan=lifespan)
 async def local_origin(request: Request, call_next):
     if not launcher_client_allowed(request.client.host if request.client else ""):
         return JSONResponse({"detail":"Akses hanya dari jaringan lokal."},status_code=403)
@@ -454,9 +473,124 @@ async def local_origin(request: Request, call_next):
 
     start = time.perf_counter()
 
-    response = await call_next(request)
+    return await call_next(request)
 
-    return response
+class StorageGuard:
+    """Bound the multipart stream before Starlette spools it, and hold
+    request protection until the response (including FileResponse) completes."""
+    def __init__(self, app):self.app=app
+    async def __call__(self,scope,receive,send):
+        if scope["type"]!="http":
+            return await self.app(scope,receive,send)
+        path=scope["path"];method=scope["method"]
+        match=re.match(r"^/api/projects/([a-f0-9]{32})(?:/|$)",path)
+        pid=match.group(1) if match else None
+        headers=dict(scope.get("headers",[]))
+        multipart=method=="POST" and b"multipart/form-data" in headers.get(b"content-type",b"").lower()
+        upload=path=="/api/projects" and method=="POST"
+        job=method=="POST" and path.endswith(("/render","/retry","/retranscribe")) and pid
+        # Bound all media writes (including optional font installs and regenerable
+        # visual assets) without interfering with quota settings or cleanup.
+        auxiliary=method in {"POST","PUT"} and (path in {"/api/fonts","/api/thumbnail-studio/fonts","/api/smart/templates"} or bool(pid and ("/smart/" in path or path.endswith(("/cover-preview","/subtitle-preview","/smart"))))) or (method=="GET" and path.endswith("/smart/frames") and pid)
+        rid="request-"+uuid.uuid4().hex;reserved=False;begun=False;started=False
+        received=0;length=0;last_check=0
+        async def capped_receive():
+            nonlocal received,last_check
+            msg=await receive()
+            if multipart and msg["type"]=="http.request":
+                received+=len(msg.get("body",b""))
+                if received>length:raise HTTPException(413,"Ukuran upload melebihi batas.")
+                if received-last_check>=8*MiB:
+                    last_check=received
+                    if min(shutil.disk_usage(x).free for x in {DATA,Path(tempfile.gettempdir())})<128*MiB:
+                        raise HTTPException(507,"Ruang disk tidak cukup.")
+            return msg
+        async def track_send(msg):
+            nonlocal started
+            if msg["type"]=="http.response.start":started=True
+            await send(msg)
+        try:
+            if pid:
+                await run_in_threadpool(STORAGE.begin,pid);begun=True
+                if method not in {"GET","HEAD","OPTIONS","DELETE"} and not path.endswith("/pin"):
+                    await run_in_threadpool(STORAGE.touch,pid)
+            if multipart:
+                try:length=int(headers.get(b"content-length",b"0"))
+                except ValueError:raise HTTPException(400,"Content-Length tidak valid.")
+                max_body=(int(os.getenv("AAS_UPLOAD_MAX_BYTES",str(2*1024**3)))+2*MiB) if upload else 22*MiB
+                if length<=0:raise HTTPException(411,"Upload memerlukan Content-Length.")
+                if length>max_body:raise HTTPException(413,"Ukuran upload melebihi batas.")
+            if upload or job or auxiliary or multipart:
+                estimate=length*5 if upload else (32*MiB if job or auxiliary else length)
+                await run_in_threadpool(storage_admission_cleanup,estimate)
+            if multipart or auxiliary:
+                # Multipart spool + decoded image/font/cache budget. Reservation
+                # is atomic and persists through response completion.
+                await run_in_threadpool(STORAGE.admit,rid,length+(32*MiB if auxiliary else 0));reserved=True
+            await self.app(scope,capped_receive,track_send)
+        except HTTPException as exc:
+            if started:raise
+            await JSONResponse({"detail":exc.detail},status_code=exc.status_code)(scope,receive,send)
+        finally:
+            if reserved:await run_in_threadpool(STORAGE.release,rid)
+            if begun:await run_in_threadpool(STORAGE.end,pid)
+app.add_middleware(StorageGuard)
+app.middleware("http")(local_origin)
+# app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=launcher_hosts([
+        "localhost",
+        "127.0.0.1",
+        "[::1]",
+        "192.168.100.95"
+    ])
+)
+
+
+def storage_admission_cleanup(extra=0):
+    policy=STORAGE.read()["policy"]
+    if not policy["enabled"]:return
+    if not policy["limit_bytes"]:
+        if min(shutil.disk_usage(x).free for x in {ROOT,DATA,MODELS})>=max(512*MiB,extra+128*MiB):return
+    d=STORAGE.inventory()
+    if (policy["limit_bytes"] and d["total_bytes"]+extra>=policy["limit_bytes"]*.9) or d["minimum_free"]<max(512*MiB,extra+128*MiB):
+        STORAGE.cleanup(automatic=True)
+
+@app.get("/api/storage")
+def storage_overview():
+    with LOCK:
+        inv=STORAGE.inventory()
+        c=STORAGE.candidates(STORAGE.read())
+        inv["reclaimable_bytes"]=sum(inv["projects"].get(x,{}).get("bytes",0) if k=="projects" else storage_size(x) for k,v in c.items() for x in v)
+        return inv
+
+@app.put("/api/storage/policy")
+def storage_policy(body:Policy):
+    with LOCK:
+        d=STORAGE.read();d["policy"]=body.model_dump();STORAGE.write(d)
+        return STORAGE.inventory(True)
+
+class CleanupRequest(BaseModel):
+    categories:list[Literal["projects","cache","logs","temp"]]
+    confirm:Literal[True]
+    token:str=Field(pattern=r"^[a-f0-9]{64}$")
+
+@app.get("/api/storage/cleanup")
+def storage_preview():return STORAGE.preview()
+
+@app.post("/api/storage/cleanup")
+def storage_cleanup(body:CleanupRequest):return STORAGE.cleanup(list(set(body.categories)),token=body.token)
+
+class PinRequest(BaseModel):
+    pinned:bool
+
+@app.put("/api/projects/{pid}/pin")
+def storage_pin(pid:str,body:PinRequest):return STORAGE.pin(pid,body.pinned)
+
+@app.post("/api/projects/{pid}/lease")
+def storage_lease(pid:str):
+    STORAGE.touch(pid);return {"protected":True}
 
 @app.get("/api/health")
 def health():
@@ -467,7 +601,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.2"}
+            "output_dir":str(OUTPUT),"version":"0.5.3"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -504,32 +638,54 @@ def create_project(config:str=Form(...),video:UploadFile=File(...)):
     ext=Path(video.filename or "").suffix.lower()
     if ext not in VIDEO_EXT:
         raise HTTPException(400,"Format video tidak didukung.")
-    pid=uuid.uuid4().hex; f=folder(pid); f.mkdir()
-    name="original"+ext
+    return store_upload(s,video,ext)
+
+def store_upload(s,video,ext):
+    pid=uuid.uuid4().hex
+    upload_size=video.size
+    if upload_size is None:
+        video.file.seek(0,2);upload_size=video.file.tell();video.file.seek(0)
+    if upload_size>int(os.environ.get("AAS_UPLOAD_MAX_BYTES",str(2*1024**3))):raise HTTPException(413,"Video melebihi batas upload.")
+    STORAGE.admit(pid,max(upload_size*4,32*MiB))
+    f=folder(pid); name="original"+ext
     try:
+        f.mkdir()
         with (f/name).open("xb") as dst:
             size=0
             while chunk:=video.file.read(1024*1024):
                 size+=len(chunk)
                 if size>int(os.environ.get("AAS_UPLOAD_MAX_BYTES",str(2*1024**3))):
                     raise HTTPException(413,"Video melebihi batas upload.")
+                if shutil.disk_usage(PROJECTS).free<len(chunk)+128*MiB:raise HTTPException(507,"Ruang disk tidak cukup.")
                 dst.write(chunk)
             if size==0:
                 raise HTTPException(400,"Video kosong.")
     except Exception:
-        shutil.rmtree(f)
+        if f.exists():shutil.rmtree(f)
+        STORAGE.release(pid)
         raise
     finally:
         video.file.close()
-    settings=s.model_dump()
-    settings["cover_visual"]=TEMPLATES.default("cover") or CoverStyle().model_dump()
-    settings["subtitle_visual"]=TEMPLATES.active_subtitle_default()
-    studio.save_config(settings,studio.default_style(sharing.is_sharing(settings)))
-    p=put({"id":pid,"created_at":now(),"settings":settings,"original_name":video.filename,
-           "original_file":name,"status":"queued","stage":"prepare","progress":0,"message":"Dalam antrean",
-           "error":None,"duration":None,"cues":[],"revision":0,"approved_revision":None,"subtitle_source":None,"outputs":[]})
-    EXEC.submit(process_job,pid)
-    return public(p)
+    try:STORAGE.check(pid=pid)
+    except HTTPException:
+        shutil.rmtree(f);STORAGE.release(pid);raise
+    try:
+        settings=s.model_dump()
+        settings["cover_visual"]=TEMPLATES.default("cover") or CoverStyle().model_dump()
+        settings["subtitle_visual"]=TEMPLATES.active_subtitle_default()
+        studio.save_config(settings,studio.default_style(sharing.is_sharing(settings)))
+        p=put({"id":pid,"created_at":now(),"settings":settings,"original_name":video.filename,
+               "original_file":name,"status":"queued","stage":"prepare","progress":0,"message":"Dalam antrean",
+               "error":None,"duration":None,"cues":[],"revision":0,"approved_revision":None,"subtitle_source":None,"outputs":[]})
+        STORAGE.cached=None
+        EXEC.submit(process_job,pid)
+        return public(p)
+    except Exception:
+        try:get(pid)
+        except HTTPException:
+            if safe_tree(f):shutil.rmtree(f)
+        STORAGE.release(pid)
+        raise
 
 @app.get("/api/projects/{pid}")
 def project(pid:str):
@@ -539,13 +695,14 @@ def deletion_path(root:Path,name:str)->Path:
     """Only a direct, real child of its designated root may be staged."""
     if not isinstance(name,str) or not name or name in {".",".."} or any(c in name for c in ("/","\\",":")) or name.casefold().startswith(".aas-delete-") or name.endswith((".", " ")) or any(ord(c)<32 for c in name):
         raise HTTPException(409,"Lokasi data project tidak aman.")
-    if root.resolve()!=root or root.is_symlink() or (hasattr(root,"is_junction") and root.is_junction()):
+    if not safe_path(root) or root.resolve()!=root:
         raise HTTPException(409,"Root data project tidak aman.")
     path=root/name
+    if STORAGE.protected_path(path):raise HTTPException(409,"Folder memuat data sistem/model yang dilindungi.")
     try:
         if path.is_symlink() or (hasattr(path,"is_junction") and path.is_junction()) or path.resolve()!=root/name:
             raise HTTPException(409,"Lokasi data project tidak aman.")
-        if path.exists() and not path.is_dir():
+        if path.exists() and (not path.is_dir() or not safe_tree(path)):
             raise HTTPException(409,"Lokasi data project bukan folder.")
     except OSError as exc:
         raise HTTPException(409,"Lokasi data project tidak dapat diperiksa.") from exc
@@ -560,6 +717,8 @@ def delete_project(pid:str,delete_outputs:bool=False):
     try:
         with LOCK, measured("delete_project",pid):
             p=get(pid); ensure_idle(p)
+            if STORAGE.requests.get(pid,0)>1:raise HTTPException(409,"Project sedang diakses. Coba lagi.")
+            if pid in STORAGE.read()["pins"]:raise HTTPException(409,"Unpin project sebelum menghapus.")
             primary=deletion_path(PROJECTS,pid)
             paths=[primary]
             if delete_outputs:
@@ -606,9 +765,27 @@ def delete_project(pid:str,delete_outputs:bool=False):
                     LOG.exception("delete cleanup failed project=%s staged=%s",pid,staged)
                     warnings.append(str(staged))
             LOG.info("delete complete project=%s delete_outputs=%s folders=%d cleanup_pending=%d",pid,delete_outputs,len(moves),len(warnings))
+            STORAGE.cached=None
             return {"id":pid,"deleted":True,"delete_outputs":delete_outputs,"cleanup_pending":warnings}
     finally:
         VISUAL_LOCK.release()
+
+@app.get("/api/projects/{pid}/history-thumbnail")
+def history_thumbnail(pid:str):
+    from fastapi.responses import Response
+    from engine.smart_thumbnail import extract_frame,jpeg
+    p=get(pid);root=folder(pid)
+    if not safe_path(root):raise HTTPException(404,"Thumbnail belum tersedia.")
+    cover=root/"cover_preview.jpg"
+    if safe_path(cover) and cover.is_file():return FileResponse(cover,media_type="image/jpeg",headers={"Cache-Control":"private, max-age=120"})
+    video=root/"prepared.mp4"
+    if not safe_path(video) or not video.is_file():raise HTTPException(404,"Thumbnail belum tersedia.")
+    # One small frame, no media writes. Serialize with other visual work.
+    try:
+        with VISUAL_LOCK:
+            raw=jpeg(extract_frame(video,0,135,240))
+        return Response(raw,media_type="image/jpeg",headers={"Cache-Control":"private, max-age=120"})
+    except Exception:raise HTTPException(404,"Thumbnail belum tersedia.")
 
 @app.get("/api/projects/{pid}/preview")
 def preview(pid:str):
@@ -738,6 +915,7 @@ def start_render(pid:str,body:Approval):
         if not p["cues"] or p["approved_revision"]!=p["revision"]:
             raise HTTPException(409,"Setujui versi subtitle terbaru sebelum render.")
         resolve_music(p["settings"]["music"])
+        STORAGE.admit(pid,max((folder(pid)/"prepared.mp4").stat().st_size*2 if (folder(pid)/"prepared.mp4").exists() else 0,int((p.get("duration") or 0)*3*MiB),32*MiB))
         p.update(status="queued",stage="render",progress=0,message="Render dalam antrean",error=None)
         put(p); EXEC.submit(render_job,pid)
         return public(p)
@@ -752,6 +930,7 @@ def start_retranscribe(pid:str,body:Retranscribe):
             raise HTTPException(400,f"Model {body.model} belum tersedia. Jalankan download-model.bat {body.model}.")
         settings=copy.deepcopy(p["settings"])
         settings.update(model=body.model,vocabulary=body.vocabulary.strip(),reference_script="" if sharing.is_sharing(settings) else body.reference_script.strip())
+        STORAGE.admit(pid,32*MiB)
         previous_status,previous_stage=p["status"],p["stage"]
         p.update(status="queued",stage="transcribe",progress=0,message="Transkripsi ulang dalam antrean",error=None)
         put(p)
@@ -773,6 +952,7 @@ def retry(pid:str):
         p=get(pid); ensure_idle(p)
         if p["status"]!="error" or p["stage"] not in {"prepare","transcribe"} or p.get("cues"):
             raise HTTPException(409,"Retry tersedia untuk preprocessing/transkripsi yang gagal.")
+        STORAGE.admit(pid,max(32*MiB,(folder(pid)/p["original_file"]).stat().st_size*3 if (folder(pid)/p["original_file"]).exists() else 0))
         p.update(status="queued",stage="prepare",progress=0,message="Dalam antrean",error=None)
         put(p); EXEC.submit(process_job,pid); return public(p)
 
@@ -1023,11 +1203,12 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
         cmd=[binary("ffmpeg"),"-hide_banner","-loglevel","error","-y","-filter_threads","2","-i",str(prepared.resolve()),
              "-vf",",".join(filters+["scale=360:640"]),"-ss",str(start),"-t",str(length),
              "-map","0:v:0","-map","0:a:0","-c:v","libx264","-threads","2","-preset","ultrafast","-pix_fmt","yuv420p",
-             "-c:a","aac","-movflags","+faststart","preview.mp4"]
+             "-c:a","aac","-movflags","+faststart","-fs",str(24*MiB),"preview.mp4"]
         with VISUAL_LOCK, measured("subtitle_preview",pid):
             get(pid)
             result=subprocess.run(cmd,cwd=temp,capture_output=True,text=True,timeout=180)
         if result.returncode: raise RuntimeError(result.stderr[-2000:])
+        if duration(temp/"preview.mp4")<length-.2:raise RuntimeError("Preview tidak lengkap.")
         return FileResponse(temp/"preview.mp4",media_type="video/mp4",headers={"Cache-Control":"no-store","X-Preview-Start":str(start),"X-Visual-Revision":str(p.get("visual_revision",0))},background=BackgroundTask(shutil.rmtree,temp,ignore_errors=True))
     except Exception as exc:
         LOG.exception("subtitle preview failed project=%s",pid)
