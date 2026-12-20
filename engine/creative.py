@@ -189,8 +189,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     studio=settings.get("subtitle_studio")
     visual=settings.get("subtitle_visual")
     if studio:
-        from .subtitle_studio import rows, StudioStyle, emit
-        studio=StudioStyle.model_validate(studio)
+        from .subtitle_studio import rows, StudioStyle, emit, config_for_settings
+        studio=StudioStyle.model_validate(config_for_settings(settings))
         header=header.replace("\n[Events]",rows(studio)+"\n[Events]")
     elif visual:
         from .subtitle_visual import style_rows, emit_visual

@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
-SCREEN=Path(os.getenv("AAS_SCREENSHOT_DIR",str(ROOT.parent/"ui051")));SCREEN.mkdir(exist_ok=True)
+SCREEN=Path(os.getenv("AAS_SCREENSHOT_DIR",str(ROOT.parent/"ui0511")));SCREEN.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as td:
  env={**os.environ,"AAS_DATA_DIR":td,"AAS_MODELS_DIR":td}
  code=r'''
@@ -48,12 +48,17 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
     page.get_by_role("button",name="TikTok Viral",exact=True).click()
     page.get_by_text("All changes saved",exact=True).wait_for()
     page.get_by_role("button",name="Typography",exact=True).click()
-    checkbox=page.get_by_label("Uppercase")
-    assert checkbox.is_checked();checkbox.uncheck()
+    checkbox=page.get_by_role("button",name="UPPERCASE",exact=True)
+    assert checkbox.get_attribute("aria-pressed")=="true";checkbox.click()
     assert page.get_by_role("button",name="Render final").is_disabled()
     page.get_by_text("All changes saved",exact=True).wait_for()
     project=next(p for p in projects if p["settings"]["content_mode"]=="sharing")
     state=get("/projects/"+project["id"]+"/subtitle-studio");assert not state["config"]["uppercase"]
+    assert page.get_by_text("Font aktif: Oswald Bold (mendukung huruf kecil)").is_visible()
+    assert page.locator(".studio-size-header").get_by_role("button",name="UPPERCASE").count()==1
+    if w==1366:
+     page.locator(".studio-size").scroll_into_view_if_needed();page.screenshot(path=str(SCREEN/"uppercase-off.png"))
+    checkbox.click();page.get_by_text("All changes saved",exact=True).wait_for()
     page.get_by_role("button",name="Style",exact=True).click()
     page.locator("summary").filter(has_text="Text Stroke").click()
     # Set multiple values rapidly; verify latest persisted.
@@ -68,7 +73,7 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
      page.wait_for_timeout(600)
      canvas=page.locator(".realtime-subtitle canvas")
      raw=canvas.evaluate("(c)=>c.toDataURL('image/png')").split(",")[1]
-     overlay=Image.open(io.BytesIO(base64.b64decode(raw))).convert("RGBA")
+     overlay=Image.open(io.BytesIO(base64.b64decode(raw))).convert("RGBA").resize((1080,1920),Image.Resampling.BILINEAR)
      backdrop=Image.new("RGBA",overlay.size,(136,136,136,255));backdrop.alpha_composite(overlay);backdrop.convert("RGB").save(SCREEN/"browser-overlay.png")
      ass=get("/projects/"+project["id"]+"/visuals/subtitle-overlay")["ass"]
      (SCREEN/"compare.ass").write_text(ass)
@@ -83,6 +88,25 @@ for mode,conf in [("affiliate",{"product":"Studio Affiliate","problem":"Demo","f
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     page.screenshot(path=str(SCREEN/f"sharing-{w}.png"))
     if w==1366:
+     page.get_by_role("button",name="Minimal Dark",exact=True).click();page.get_by_text("All changes saved",exact=True).wait_for()
+     state=get("/projects/"+project["id"]+"/subtitle-studio");assert state["config"]["box_text"]=="#000000" and state["config"]["box_color"]=="#ffffff" and state["config"]["shadow"]==3
+     page.locator("video").evaluate("(v)=>{v.currentTime=.8;v.pause()}");page.locator(".studio-effects").first.scroll_into_view_if_needed();page.wait_for_timeout(400);page.screenshot(path=str(SCREEN/"minimal-dark.png"))
+     page.get_by_label("Active Box",exact=False).first.evaluate("(e)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(e,'#ff2244');e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}")
+     page.get_by_text("All changes saved",exact=True).wait_for()
+     state=get("/projects/"+project["id"]+"/subtitle-studio");assert state["config"]["box_color"]=="#ff2244" and state["config"]["box_text"]=="#000000"
+     page.get_by_role("button",name="Reset to Preset").click();page.get_by_text("All changes saved",exact=True).wait_for()
+     page.get_by_role("button",name="Reels Karaoke",exact=True).click();page.get_by_text("All changes saved",exact=True).wait_for()
+     page.locator(".studio-gallery").scroll_into_view_if_needed()
+     page.wait_for_function("document.querySelectorAll('.studio-sample[data-animating=true]').length>0")
+     page.locator("video").evaluate("(v)=>{v.currentTime=0;v.play()}")
+     page.wait_for_function("document.querySelector('video').currentTime>.3")
+     assert page.locator(".studio-sample[data-animating=true]").count()==0
+     assert page.locator(".realtime-subtitle canvas").evaluate("(c)=>c.width")<1080
+     page.locator("video").evaluate("(v)=>v.pause()")
+     page.wait_for_function("document.querySelectorAll('.studio-sample[data-animating=true]').length>0")
+     page.reload();page.get_by_role("button",name="Studio Sharing · Sharing",exact=True).click();page.get_by_role("button",name="Design",exact=True).click();page.get_by_role("button",name="Reels Karaoke",exact=True).wait_for()
+     assert page.get_by_role("button",name="Reels Karaoke",exact=True).get_attribute("aria-pressed")=="true"
+     print("Minimal Dark independent color / sample pause-resume / adaptive canvas / persisted reload PASS",flush=True)
      page.get_by_role("button",name="Studio Affiliate · PAS",exact=True).click()
      assert page.get_by_role("button",name="Import SRT",exact=True).is_visible()
      page.get_by_role("button",name="Design",exact=True).click()

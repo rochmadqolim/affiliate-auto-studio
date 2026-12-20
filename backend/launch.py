@@ -16,7 +16,7 @@ URL=f"http://127.0.0.1:{PORT}"
 
 
 def choose_mode():
-    print("\nAffiliate Auto Studio v0.5.1")
+    print("\nAffiliate Auto Studio v0.5.1.1")
     print("  [1] Local Studio    - hanya laptop")
     print("  [2] Network Studio  - laptop, iPhone, iPad pada Wi-Fi tepercaya (default)")
     if not sys.stdin.isatty():

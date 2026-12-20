@@ -22,5 +22,19 @@
   "Inter.variable.ttf": {
     "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf",
     "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+  },
+  "Oswald.bold.variable.ttf": {
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf",
+    "sha256": "5b38c246e255a12f5712d640d56bcced0472466fc68983d2d0410ec0457c2817",
+    "weights": [
+      700
+    ],
+    "outputs": [
+      "Oswald_700Bold.ttf"
+    ]
+  },
+  "ChakraPetch-Bold.ttf": {
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/chakrapetch/ChakraPetch-Bold.ttf",
+    "sha256": "65fbf76d95651697275e19db4d717c0e95a789ddd3476478b05292104db278a0"
   }
 }

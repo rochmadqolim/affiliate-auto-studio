@@ -228,8 +228,8 @@ def plan(prepared, direction, settings, model_dir=None):
 
 def build_ass(direction, settings):
     if settings.get("subtitle_studio"):
-        from .subtitle_studio import build
-        return build(direction["captions"],settings["subtitle_studio"])
+        from .subtitle_studio import build, config_for_settings
+        return build(direction["captions"],config_for_settings(settings))
     from .creative import ass_stamp, safe_text, wrap_tags, word_intervals
     p=profile(settings)
     # Single caption lane; editorial cards use their own type hierarchy.

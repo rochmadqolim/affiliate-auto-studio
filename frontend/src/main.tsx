@@ -197,6 +197,7 @@ function App(){
   const [replacement,setReplacement]=useState('')
   const [showFind,setShowFind]=useState(false)
   const [currentTime,setCurrentTime]=useState(0)
+  const [videoPlaying,setVideoPlaying]=useState(false)
   const [asrModel,setAsrModel]=useState('base')
   const [asrScript,setAsrScript]=useState('')
   const [asrVocabulary,setAsrVocabulary]=useState('')
@@ -209,6 +210,7 @@ function App(){
   const refreshGeneration=useRef(0)
   const overlayRequest=useRef(0)
   const videoRef=useRef<HTMLVideoElement>(null)
+  useEffect(()=>setVideoPlaying(false),[selected,activeOutput?.id])
   const pendingSeek=useRef<number|null>(null)
   const importRef=useRef<HTMLInputElement>(null)
   const p=projects.find(item=>item.id===selected)
@@ -272,7 +274,7 @@ function App(){
     let frame=0,last=0
     const tick=(now:number)=>{
       if(video.paused||video.ended)return
-      if(now-last>=30){setCurrentTime(video.currentTime);monitorHook(video);last=now}
+      if(now-last>=30){if(tab==='review'||dirty||configDirty||!overlay)setCurrentTime(video.currentTime);monitorHook(video);last=now}
       frame=requestAnimationFrame(tick)
     }
     const stop=()=>{cancelAnimationFrame(frame);setCurrentTime(video.currentTime);if(video.ended)stopHookPreview()}
@@ -282,14 +284,14 @@ function App(){
     video.addEventListener('ended',stop)
     if(!video.paused)start()
     return()=>{cancelAnimationFrame(frame);video.removeEventListener('play',start);video.removeEventListener('pause',stop);video.removeEventListener('ended',stop)}
-  },[p?.id,p?.has_preview,activeOutput?.id,deletingActive])
+  },[p?.id,p?.has_preview,activeOutput?.id,deletingActive,tab,dirty,configDirty,overlay])
   useEffect(()=>{
     if(p){setAsrModel(p.settings.model);setAsrVocabulary(p.settings.vocabulary??'');setAsrScript(p.settings.reference_script??'')}
   },[p?.id,p?.settings.model,p?.settings.vocabulary,p?.settings.reference_script])
   const replaceProject=(next:Project)=>{statusHistory.current.set(next.id,next.status);setProjects(old=>[next,...old.filter(x=>x.id!==next.id)]);setDraft(next.cues);setRevision(next.revision);setDirty(false);setRenderConfig(configFrom(next.settings));setConfigDirty(false)}
   const choose=(id:string|null)=>{if(studioPending){notify('info','Tunggu penyimpanan subtitle designer.');return}
     if((dirty||configDirty||colorDirty||profileChoice)&&!window.confirm('Perubahan belum disimpan. Tinggalkan project ini?'))return
-    setDrawerOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null
+    setDrawerOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null
   }
   useEffect(()=>{
     const dialog=deleteDialog.current
@@ -321,7 +323,7 @@ function App(){
       setProjects(old=>old.filter(x=>x.id!==id))
       if(isActive){
         overlayRequest.current++
-        setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);setSelected(null);setColorChoice(null);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);pendingSeek.current=null;setOverlay(null);setOverlayError('')
+        setTab('review');setCanvasMode('video');setCoverPicture('');setDesignProject(null);setProfileChoice(null);setSelected(null);setColorChoice(null);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null;setOverlay(null);setOverlayError('')
       }
       setDeleteOpen(false)
       notify('success',label+' · '+(deleteOutputs?'Project dan output terkait dihapus.':'Project dihapus. Output final dan thumbnail tetap tersimpan di folder output.'))
@@ -444,8 +446,8 @@ function App(){
           <div className="preview-column">
             <section className="panel preview-panel">
               <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':p.settings.content_mode==='sharing'?'Subtitle real-time · treatment lengkap saat render':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={!coverPicture||p.settings.content_mode==='sharing'} onClick={showCover} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
-              <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" style={{filter:activeOutput?'none':colorPreview}} src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}}} onTimeUpdate={e=>{if(!activeOutput){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview()}}/>
-                {!activeOutput&&!dirty&&!configDirty&&readyOverlay&&<SubtitleOverlay ass={readyOverlay.ass} time={currentTime}/>}
+              <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" onPlay={()=>setVideoPlaying(true)} onPause={()=>setVideoPlaying(false)} onEnded={()=>setVideoPlaying(false)} onEmptied={()=>setVideoPlaying(false)} style={{filter:activeOutput?'none':colorPreview}} src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}}} onTimeUpdate={e=>{if(!activeOutput){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview()}}/>
+                {!activeOutput&&!dirty&&!configDirty&&readyOverlay&&<SubtitleOverlay key={p.id} ass={readyOverlay.ass} videoRef={videoRef}/>}
                 {!activeOutput&&(dirty||configDirty||!readyOverlay)&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}
                 {canvasMode==='cover'&&coverPicture&&<img className="canvas-cover" src={coverPicture} alt="Preview thumbnail"/>}
               </div></div>
@@ -541,7 +543,7 @@ function App(){
             </section>}
             </div>
             <div className="workspace-pane" hidden={tab!=='design'}>
-              {designProject===p.id?<VisualStudio key={p.id} id={p.id} revision={p.revision} visualRevision={p.visual_revision??0} sharing={p.settings.content_mode==='sharing'} onPending={setStudioPending} onDraft={data=>{setOverlay({id:p.id,data});setOverlayError('');setActiveOutput(null)}} disabled={isBusy||working||dirty||configDirty} active={tab==='design'} onCoverPicture={setCoverPicture} onShowCover={showCover} onShowVideo={()=>setCanvasMode('video')} onRefresh={()=>void refresh()} onApplied={applyOverlay}/>:<section className="panel empty-state"><Palette size={30}/><strong>Design studio</strong><p>{isBusy?'Tunggu processing selesai.':'Memuat design…'}</p></section>}
+              {designProject===p.id?<VisualStudio key={p.id} id={p.id} revision={p.revision} visualRevision={p.visual_revision??0} sharing={p.settings.content_mode==='sharing'} onPending={setStudioPending} onDraft={data=>{setOverlay({id:p.id,data});setOverlayError('');setActiveOutput(null)}} disabled={isBusy||working||dirty||configDirty} active={tab==='design'} videoPlaying={videoPlaying} onCoverPicture={setCoverPicture} onShowCover={showCover} onShowVideo={()=>setCanvasMode('video')} onRefresh={()=>void refresh()} onApplied={applyOverlay}/>:<section className="panel empty-state"><Palette size={30}/><strong>Design studio</strong><p>{isBusy?'Tunggu processing selesai.':'Memuat design…'}</p></section>}
             </div>
             <div className="workspace-pane" hidden={tab!=='exports'}>
             {!p.outputs.length&&<section className="panel empty-state"><Film size={33}/><strong>Belum ada output</strong><p>Approve subtitle dan render final untuk menyimpan video dan thumbnail.</p></section>}

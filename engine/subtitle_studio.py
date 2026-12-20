@@ -12,6 +12,8 @@ ROOT=Path(__file__).resolve().parent/"subtitle_fonts"
 BUNDLED={(name, "bold" if "Bold" in style else "regular"):p
          for p in ROOT.glob("*.ttf") for name,style in [ImageFont.truetype(str(p),24).getname()]}
 BASE_FONTS=("Bebas Neue","Montserrat","Poppins","Bungee","Inter")
+CASE_FONTS={"Bebas Neue":"Oswald","Bungee":"Chakra Petch"}
+REFINEMENT_FIELDS={"box_text","box_color","box_radius","shadow"}
 class StudioStyle(BaseModel):
     model_config=ConfigDict(extra="forbid")
     font:str="Bebas Neue"
@@ -19,6 +21,10 @@ class StudioStyle(BaseModel):
     primary:str=Field("#ffffff",pattern=r"^#[0-9a-fA-F]{6}$")
     active:str=Field("#ffe600",pattern=r"^#[0-9a-fA-F]{6}$")
     uppercase:bool=True
+    box_text:str=Field("#000000",pattern=r"^#[0-9a-fA-F]{6}$")
+    box_color:str=Field("#ffffff",pattern=r"^#[0-9a-fA-F]{6}$")
+    box_radius:int=Field(7,ge=0,le=40)
+    shadow:float=Field(0,ge=0,le=6)
     animation:Literal["pop","bounce","glow","box","underline","color"]="pop"
     stroke:float=Field(2.5,ge=0,le=12)
     stroke_color:str=Field("#000000",pattern=r"^#[0-9a-fA-F]{6}$")
@@ -42,7 +48,7 @@ class StudioStyle(BaseModel):
         return v
 
 def font_file(family,weight="regular"):
-    if family in BASE_FONTS:
+    if family in BASE_FONTS or family in CASE_FONTS.values():
         path=BUNDLED.get((family,weight)) or BUNDLED.get((family,"regular"))
         if not path:raise ValueError("Font lokal tidak tersedia: "+family)
         return family,path
@@ -54,11 +60,31 @@ def font_info(family,weight="regular"):
     effective,path=font_file(family,weight)
     return {"requested":family,"effective":effective,"file":path.name,"weight":weight,"bundled":path.parent==ROOT}
 
+def effective_font(c):
+    # Keep the requested family and weight unchanged so toggling ON restores it.
+    if not c.uppercase and c.font in CASE_FONTS:
+        return CASE_FONTS[c.font], "bold"
+    return c.font,c.weight
+
+def config_for_settings(settings):
+    base=settings.get("subtitle_studio")
+    if not base:return None
+    # Store extensions outside the v0.5.1 strict model; source-only rollback
+    # can still read all projects, including those edited after update.
+    defaults={"shadow":3 if base.get("preset_id")=="minimal-dark" else 0}
+    extra=settings.get("subtitle_studio_refinement",{})
+    return StudioStyle.model_validate({**defaults,**base,**{k:v for k,v in extra.items() if k in REFINEMENT_FIELDS}}).model_dump()
+
+def save_config(settings,c):
+    cfg=StudioStyle.model_validate(c).model_dump()
+    settings["subtitle_studio"]={k:v for k,v in cfg.items() if k not in REFINEMENT_FIELDS}
+    settings["subtitle_studio_refinement"]={k:v for k,v in cfg.items() if k in REFINEMENT_FIELDS}
+
 def stage_font(settings,out):
-    c=settings.get("subtitle_studio")
+    c=config_for_settings(settings)
     if not c:return False
     cfg=StudioStyle.model_validate(c)
-    _,path=font_file(cfg.font,cfg.weight)
+    _,path=font_file(*effective_font(cfg))
     dest=out/"fonts";dest.mkdir(exist_ok=True)
     shutil.copy2(path,dest/path.name)
     return True
@@ -70,7 +96,7 @@ PRESETS=[
  preset("reels-karaoke","Reels Karaoke",font="Montserrat",size=34,uppercase=False,animation="glow",primary="#e2e8f0",active="#22c55e",stroke=0,opacity=85,chunk=4,y=82,padding_x=14,padding_y=7,radius=12,letter_spacing=.5,word_spacing=6,weight="bold"),
  preset("youtube-shorts","YouTube Shorts",font="Poppins",size=36,animation="bounce",active="#ff2d55",stroke=3,opacity=60,y=75,padding_x=12,padding_y=6,radius=8,letter_spacing=1.5,word_spacing=8,weight="bold"),
  preset("neon-cyber","Neon Cyber",font="Bungee",size=30,animation="glow",primary="#00f0ff",active="#ff007a",stroke=2,opacity=90,chunk=2,y=70,padding_x=12,padding_y=6,radius=4,letter_spacing=2,word_spacing=10),
- preset("minimal-dark","Minimal Dark",font="Inter",size=30,uppercase=False,animation="box",primary="#cbd5e1",active="#ffffff",stroke=0,opacity=80,chunk=5,y=85,padding_x=16,padding_y=8,radius=10,letter_spacing=0,word_spacing=5,weight="bold"),
+ preset("minimal-dark","Minimal Dark",font="Inter",size=30,uppercase=False,animation="box",primary="#cbd5e1",active="#ffffff",stroke=0,background="#0a0e1a",shadow=3,opacity=80,chunk=5,y=85,padding_x=16,padding_y=8,radius=10,letter_spacing=0,word_spacing=5,weight="bold"),
 ]
 def default_style(sharing=False):
     return PRESETS[-1 if sharing else 0]["config"].copy()
@@ -94,12 +120,13 @@ def font_scale(file):
     return sum(ft.getmetrics())/1000
 
 def rows(c):
-    family,file=font_file(c.font,c.weight)
+    family,weight=effective_font(c)
+    family,file=font_file(family,weight)
     factor=font_scale(file)
-    bold=-1 if c.weight=="bold" and (c.font,"bold") in BUNDLED else 0
+    bold=-1 if weight=="bold" and (family,"bold") in BUNDLED else 0
     def row(name,outline,stroke):
         return f"Style: {name},{family},{c.size*2*factor:.3f},{color(c.primary)},{color(c.active)},{color(outline)},&HFF000000,{bold},0,0,0,100,100,{c.letter_spacing*2},0,1,{stroke},0,5,0,0,0,1\n"
-    return f"; AAS-StudioScale: {factor:.3f}\n"+row("Studio",c.stroke_color,0)+row("StudioStroke",c.stroke_color,c.stroke)+row("StudioGlow",c.active,0)+row("StudioShape",c.stroke_color,0)
+    return f"; AAS-StudioScale: {factor:.3f}\n"+row("Studio",c.stroke_color,0)+row("StudioStroke",c.stroke_color,c.stroke)+row("StudioGlow",c.active,0)+row("StudioShape",c.stroke_color,0)+(row("StudioShadow","#000000",0) if c.shadow else "")
 
 def shape(x,y,w,h,fill,r=0):
     r=max(0,min(r,w/2,h/2))
@@ -114,7 +141,7 @@ def emit(cue,c,event):
     tokens=cue["text"].split()
     if not tokens:return
     displayed=[t.upper() if c.uppercase else t for t in tokens]
-    _,file=font_file(c.font,c.weight)
+    _,file=font_file(*effective_font(c))
     size=c.size*2
     factor=font_scale(file)
     f=ImageFont.truetype(str(file),size)
@@ -125,7 +152,7 @@ def emit(cue,c,event):
     def tw(i,ft):
         token=displayed[i]
         return max(1,ft.getlength(token)+spacing*max(0,len(token)-1))
-    def gap(ft):return ft.getlength(" ")+c.word_spacing*2
+    def gap(ft):return max(26 if c.animation=="box" else 0,ft.getlength(" ")+c.word_spacing*2)
     def measure(ids,ft):return sum(tw(i,ft) for i in ids)+gap(ft)*max(0,len(ids)-1)
     groups=[];group=[]
     maxwords=c.chunk or len(tokens)
@@ -176,16 +203,21 @@ def emit(cue,c,event):
                         mid=start+150;end=start+300
                         tag+=rf"\t({start},{mid},\fscx120\fscy120)\t({mid},{end},\fscx100\fscy100)"
                 if active_now and c.animation=="box":
-                    event(a,b,"StudioShape",shape(tx-5,y,width+10,step,color("#475569"),8),1)
+                    event(a,b,"StudioShape",shape(tx-12,y+3,width+24,step-6,color(c.box_color),c.box_radius*2),1)
                 if active_now and c.animation=="underline":
                     event(a,b,"StudioShape",shape(tx,y+step-4,width,5,color(c.active)),1)
-                txt=safe_text(token);col=color(c.active if active_now else c.primary)
+                txt=safe_text(token);col=color(c.box_text if active_now and c.animation=="box" else c.active if active_now else c.primary)
                 if active_now and c.animation=="glow":
                     for offset in range(0,ms,33):
                         pulse=(1-math.cos(2*math.pi*offset/600))/2
                         blur=2+10*pulse
                         alpha=round(180-100*pulse)
                         event(a+offset/1000,min(b,a+(offset+33)/1000),"StudioGlow","{"+pos+rf"\bord{2+4*pulse:.2f}\blur{blur:.2f}\1c"+col+rf"\1a&H{alpha:02X}&\3a&H{alpha:02X}&"+"}"+txt,2)
+                if c.shadow:
+                    # Independent soft, offset text shadow, behind the sharp stroke/fill.
+                    # Preserve pop/bounce scale transforms on the shadow layer.
+                    shadow_tag=tag.replace(r"\pos("+f"{round(tx+width/2)},{round(y+step/2)}"+")",r"\pos("+f"{round(tx+width/2)},{round(y+step/2+c.shadow*1.4)}"+")",1)
+                    event(a,b,"StudioShadow","{"+shadow_tag+rf"\blur{c.shadow*1.6:.2f}\1c"+color("#000000")+r"\1a&H85&"+"}"+txt,2)
                 if c.stroke:
                     event(a,b,"StudioStroke","{"+tag+r"\1c"+color(c.stroke_color)+"}"+txt,3)
                 event(a,b,"Studio","{"+tag+r"\1c"+col+"}"+txt,4)

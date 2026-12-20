@@ -502,3 +502,10 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
 .studio051 .studio-error{color:#e56b75;font-size:12px;overflow-wrap:anywhere}
 @media(max-width:360px){.studio051 .studio-cols{grid-template-columns:1fr}.studio051 .studio-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+/* v0.5.1.1: compact casing action uses the existing theme accent. */
+.studio051 .studio-size-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.studio051 .studio-uppercase{font-size:10px;font-weight:750;letter-spacing:.2px;padding:4px 8px;border-radius:4px;background:transparent;color:var(--sub);border:1px solid var(--line-strong)}
+.studio051 .studio-uppercase[aria-pressed=true]{background:var(--accent-fill);border-color:var(--accent-line);color:var(--accent-on)}
+.studio051 .studio-uppercase:focus-visible{outline:2px solid var(--accent)}
+.studio051 .studio-case-info{color:var(--sub);font-size:11px;display:block;margin:4px 0}

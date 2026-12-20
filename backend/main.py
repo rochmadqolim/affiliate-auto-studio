@@ -405,12 +405,12 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.5.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.1.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.1.1",lifespan=lifespan)
 # app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
 app.add_middleware(
     TrustedHostMiddleware,
@@ -460,7 +460,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.1"}
+            "output_dir":str(OUTPUT),"version":"0.5.1.1"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -517,7 +517,7 @@ def create_project(config:str=Form(...),video:UploadFile=File(...)):
     settings=s.model_dump()
     settings["cover_visual"]=TEMPLATES.default("cover") or CoverStyle().model_dump()
     settings["subtitle_visual"]=TEMPLATES.active_subtitle_default()
-    settings["subtitle_studio"]=studio.default_style(sharing.is_sharing(settings))
+    studio.save_config(settings,studio.default_style(sharing.is_sharing(settings)))
     p=put({"id":pid,"created_at":now(),"settings":settings,"original_name":video.filename,
            "original_file":name,"status":"queued","stage":"prepare","progress":0,"message":"Dalam antrean",
            "error":None,"duration":None,"cues":[],"revision":0,"approved_revision":None,"subtitle_source":None,"outputs":[]})
@@ -899,6 +899,7 @@ def apply_subtitle(pid:str,body:SubtitleRequest):
         if sharing.is_sharing(p["settings"]):
             raise HTTPException(409,"Subtitle dinamis mengikuti profil Sharing.")
         p["settings"].pop("subtitle_studio",None)
+        p["settings"].pop("subtitle_studio_refinement",None)
         p["settings"]["subtitle_visual"]=body.config.model_dump() if body.config else None
         p["visual_revision"]=p.get("visual_revision",0)+1
         # Validate the full timeline before committing; no FFmpeg execution.
@@ -918,7 +919,7 @@ class StudioRequest(BaseModel):
 def studio_catalog():
     return {"templates":[{**t,"ass":studio.build(studio.SAMPLE,t["config"]),
              "font_info":studio.font_info(t["config"]["font"],t["config"]["weight"])} for t in studio.PRESETS],
-            "fonts":[studio.font_info(f,w) for f,w in studio.BUNDLED]}
+            "fonts":[studio.font_info(f,w) for f,w in studio.BUNDLED], "case_fonts":studio.CASE_FONTS}
 
 @app.get("/api/subtitle-studio/catalog")
 def subtitle_studio_catalog():
@@ -938,14 +939,14 @@ def subtitle_studio_sample(body:StudioRequest):
 @app.post("/api/projects/{pid}/subtitle-studio/overlay")
 def subtitle_studio_draft(pid:str,body:StudioRequest):
     p=get(pid)
-    p["settings"]["subtitle_studio"]=body.config.model_dump()
+    studio.save_config(p["settings"],body.config.model_dump())
     try:return subtitle_overlay_data(p)
     except (ValueError,RuntimeError) as exc:raise HTTPException(422,str(exc))
 
 @app.get("/api/projects/{pid}/subtitle-studio")
 def subtitle_studio_state(pid:str):
     p=get(pid)
-    config=p["settings"].get("subtitle_studio")
+    config=studio.config_for_settings(p["settings"])
     return {"config":config,"visual_revision":p.get("visual_revision",0),
             "legacy":config is None}
 
@@ -955,7 +956,7 @@ def subtitle_studio_apply(pid:str,body:StudioRequest):
         p=get(pid);ensure_idle(p)
         if body.visual_revision is not None and body.visual_revision!=p.get("visual_revision",0):
             raise HTTPException(409,"Visual revision berubah. Muat ulang project.")
-        p["settings"]["subtitle_studio"]=body.config.model_dump()
+        studio.save_config(p["settings"],body.config.model_dump())
         p["visual_revision"]=p.get("visual_revision",0)+1
         try:overlay=subtitle_overlay_data(p)
         except (ValueError,RuntimeError) as exc:raise HTTPException(422,str(exc))

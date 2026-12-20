@@ -1,7 +1,7 @@
 // Deliberately limited to the ASS dialect emitted by this application's engine.
 // Parse once per style/revision; do not invoke FFmpeg or change video source.
 export type Color={fill:string;opacity:number}
-export type Style={font:string;size:number;spacing?:number;studio?:boolean;studioFactor?:number;primary:Color;outline:Color;back:Color;bold:boolean;italic:boolean;border:number;stroke:number;shadow:number;align:number;ml:number;mr:number;mv:number}
+export type Style={name:string;font:string;size:number;spacing?:number;studio?:boolean;studioFactor?:number;primary:Color;outline:Color;back:Color;bold:boolean;italic:boolean;border:number;stroke:number;shadow:number;align:number;ml:number;mr:number;mv:number}
 export type Run={text:string;color:Color;stroke:number}
 export type Event={start:number;end:number;layer:number;style:Style;x:number;y:number;align:number;size:number;scale:number;blur?:number;move?:number[];fade?:number[];transforms:number[][];runs:Run[];drawing?:number[];invisible:boolean}
 const clamp=(n:number,min=0,max=1)=>Math.max(min,Math.min(max,n))
@@ -18,7 +18,7 @@ export function parseAss(ass:string):Event[] {
   if(line.startsWith('; AAS-StudioScale: '))studioFactor=Number(line.split(":")[1])||1
   if(line.startsWith('Style: ')){
    const a=line.slice(7).split(',')
-   styles.set(a[0],{font:a[1],size:+a[2],spacing:+a[13],studio:a[0].startsWith("Studio"),studioFactor,primary:assColor(a[3]),outline:assColor(a[5]),back:assColor(a[6]),bold:+a[7]!==0,italic:+a[8]!==0,border:+a[15],stroke:+a[16],shadow:+a[17],align:+a[18],ml:+a[19],mr:+a[20],mv:+a[21]})
+   styles.set(a[0],{name:a[0],font:a[1],size:+a[2],spacing:+a[13],studio:a[0].startsWith("Studio"),studioFactor,primary:assColor(a[3]),outline:assColor(a[5]),back:assColor(a[6]),bold:+a[7]!==0,italic:+a[8]!==0,border:+a[15],stroke:+a[16],shadow:+a[17],align:+a[18],ml:+a[19],mr:+a[20],mv:+a[21]})
   }
   if(!line.startsWith('Dialogue: '))continue
   const a=line.slice(10).split(','),style=styles.get(a[3]);if(!style||a[3]==='Accent')continue
@@ -53,4 +53,14 @@ export function frameFor(e:Event,time:number){
  if(e.fade){const [a,b]=e.fade;opacity=Math.min(1,a?t/a:1,b?(duration-t)/b:1)}
  return {x,y,scale,opacity:clamp(opacity)}
 }
-export function activeEvents(events:Event[],t:number){return events.filter(e=>e.start<=t&&t<e.end).sort((a,b)=>a.layer-b.layer)}
+// Start times are sorted; prefix maximum ends avoid scanning a full transcript every frame.
+const endIndex=new WeakMap<Event[],number[]>()
+export function activeEvents(events:Event[],t:number){
+ let ends=endIndex.get(events)
+ if(!ends){let max=-Infinity;ends=events.map(e=>max=Math.max(max,e.end));endIndex.set(events,ends)}
+ let lo=0,hi=events.length
+ while(lo<hi){const mid=(lo+hi)>>>1;if(events[mid].start<=t)lo=mid+1;else hi=mid}
+ const result:Event[]=[]
+ for(let i=lo-1;i>=0&&ends[i]>t;i--)if(events[i].end>t)result.push(events[i])
+ return result.reverse().sort((a,b)=>a.layer-b.layer)
+}

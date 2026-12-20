@@ -42,12 +42,12 @@ class UnifiedTests(unittest.TestCase):
     base=f"/api/projects/{pid}/subtitle-studio"
     state=c.get(base).json();cfg={**state["config"],"uppercase":False,"stroke":12,"opacity":60}
     draft=c.post(base+"/overlay",json={"config":cfg});self.assertEqual(draft.status_code,200,draft.text)
-    self.assertEqual(get(pid)["settings"]["subtitle_studio"],state["config"])
+    self.assertEqual(studio.config_for_settings(get(pid)["settings"]),state["config"])
     with patch("backend.main.EXEC.submit") as submit:
      saved=c.put(base,json={"config":cfg,"visual_revision":state["visual_revision"]})
      self.assertEqual(saved.status_code,200,saved.text);submit.assert_not_called()
     after=get(pid);self.assertEqual(after["cues"],CUES);self.assertEqual(after["approved_revision"],2)
-    self.assertEqual(after["settings"]["subtitle_studio"],cfg)
+    self.assertEqual(studio.config_for_settings(after["settings"]),cfg)
     self.assertEqual(saved.json()["subtitle_overlay"],subtitle_overlay_data(after))
     self.assertEqual((folder(pid)/"prepared.mp4").read_bytes(),b"preserve")
     self.assertEqual(c.put(base,json={"config":cfg,"visual_revision":state["visual_revision"]}).status_code,409)

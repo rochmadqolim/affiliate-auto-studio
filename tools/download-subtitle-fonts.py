@@ -16,7 +16,7 @@ def main():
         outputs=[]
         for name,rec in SOURCES.items():
             stem=name.split(".")[0]
-            names=[stem+"_400Regular.ttf",stem+"_700Bold.ttf"] if name.endswith(".variable.ttf") else [name]
+            names=rec.get("outputs",[stem+"_400Regular.ttf",stem+"_700Bold.ttf"] if name.endswith(".variable.ttf") else [name])
             if all((DEST/n).is_file() for n in names):
                 print("Already installed:",", ".join(names));continue
             p=tmp/name
@@ -26,7 +26,7 @@ def main():
                 raise RuntimeError("Upstream font checksum changed; do not install: "+name)
             p.write_bytes(data)
             if name.endswith(".variable.ttf"):
-                for weight,n in zip((400,700),names):
+                for weight,n in zip(rec.get("weights",(400,700)),names):
                     f=TTFont(p);axes={a.axisTag:a.defaultValue for a in f["fvar"].axes};axes["wght"]=weight
                     instantiateVariableFont(f,axes,inplace=True,updateFontNames=True).save(tmp/n)
             for n in names:
