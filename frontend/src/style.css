@@ -322,3 +322,23 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
  .workspace-shell .header-right>.local-tag{display:none}
  .toast-stack{top:74px;right:12px;max-height:calc(100dvh - 86px)}
 }
+
+/* Publishing stays inside Exports; the existing workspace scroll and theme remain. */
+.caption-heading{gap:10px;align-items:flex-start;flex-wrap:wrap}
+.caption-heading h2{display:flex;align-items:center;gap:7px}
+.caption-heading h2 svg{color:var(--accent);flex:none}
+.caption-heading .caption-regen{font-size:12px;padding:7px 10px;white-space:nowrap}
+.caption-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+.caption-card{display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.caption-card-header,.caption-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.caption-card-header .icon-btn{width:31px;height:31px;flex:none}
+.caption-pov{font-size:12px;font-weight:650;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:6px;padding:4px 8px}
+.caption-card textarea{width:100%;min-height:118px;resize:vertical;max-height:240px;color:var(--text);background:var(--panel);font-size:12px;line-height:1.55;padding:10px;overflow-wrap:anywhere}
+.caption-card textarea:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.caption-card-footer small{font-variant-numeric:tabular-nums}
+.caption-card-footer .caption-limit{color:var(--accent);font-weight:650}
+.caption-copy{font-size:12px;padding:7px 11px}
+.caption-status{display:block;margin-top:8px;font-size:11px;color:var(--sub)}
+.caption-loading{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
+.caption-error{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--error-line);background:var(--error-bg);color:var(--error-text);font-size:12px;padding:9px;border-radius:8px;margin-bottom:10px}
+.caption-error .text-btn{color:inherit;text-decoration:underline}

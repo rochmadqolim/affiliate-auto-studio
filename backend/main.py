@@ -18,6 +18,7 @@ from engine.opening_hook import state as hook_state, selected as selected_hook, 
 from engine.smart_color import ColorTreatment, state as color_state
 from engine.smart_audio import state as audio_state
 from engine.output_naming import output_stem
+from engine.smart_caption import ensure as ensure_caption
 from engine.visual_templates import TemplateStore, CoverStyle, SubtitleStyle
 from engine.thumbnail import hook_for, extract_hook, generate, rank_frames, compose
 from PIL import Image
@@ -157,6 +158,7 @@ def folder(pid:str)->Path:
 def public(p:dict)->dict:
     # A prepared file is usable even when transcription fails.
     d=copy.deepcopy(p)
+    d.pop("publishing",None)  # dedicated API; avoid polling caption drafts
     d["has_preview"]=(folder(p["id"])/"prepared.mp4").is_file()
     # Read the stored preprocessing summary only; do not modify existing projects.
     try:
@@ -353,6 +355,11 @@ def render_job(pid):
             p=get(pid)
             p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"video_filename":video_name,"cover_filename":cover_name,"created_at":now(),"revision":p["revision"],"has_cover":(out/cover_name).is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"],"smart_color":color_state(s)})
             p.update(status="rendered",stage="done",progress=100,message="Video final selesai"+("; cover gagal: "+cover_error if cover_error else ""),error=None)
+            # Publishing is optional; failure cannot invalidate a successful render.
+            try:
+                ensure_caption(p)
+            except Exception:
+                LOG.exception("smart caption initialization failed project=%s",pid)
             put(p)
     except Exception as exc:
         LOG.exception("render failed project=%s",pid)
@@ -369,32 +376,48 @@ async def lifespan(app):
             except OSError: LOG.exception("log rotation failed")
     thread=Thread(target=daily_tick,daemon=True,name="log-retention")
     thread.start()
-    LOG.info("system event=start version=0.4.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.4.2 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.4.1",lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
+app=FastAPI(title="Affiliate Auto Studio",version="0.4.2",lifespan=lifespan)
+# app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=[
+        "localhost",
+        "127.0.0.1",
+        "[::1]",
+        "192.168.100.95"
+    ]
+)
 
 @app.middleware("http")
-async def local_origin(request:Request,call_next):
-    if request.method not in {"GET","HEAD","OPTIONS"}:
-        origin=request.headers.get("origin")
-        # CLI clients have no Origin. Browser cross-origin submissions are rejected.
-        if origin and origin not in {"http://localhost:8765","http://127.0.0.1:8765","http://localhost:5173","http://127.0.0.1:5173"}:
-            return JSONResponse({"detail":"Origin tidak diizinkan."},status_code=403)
-    start=time.perf_counter()
-    try:
-        response=await call_next(request)
-    except Exception:
-        LOG.exception("api method=%s path=%s",request.method,request.url.path)
-        raise
-    if request.url.path.startswith("/api/"):
-        # Suppress noisy successful polling; keep failures and all mutations.
-        if response.status_code>=400 or request.method!="GET" or request.url.path not in ("/api/health","/api/projects") and not re.fullmatch(r"/api/projects/[^/]+",request.url.path):
-            LOG.log(logging.WARNING if response.status_code>=400 else logging.INFO,
-                    "api method=%s path=%s status=%s elapsed_ms=%.1f",request.method,request.url.path,response.status_code,(time.perf_counter()-start)*1000)
+async def local_origin(request: Request, call_next):
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+
+        allowed_origins = {
+            "http://localhost:8765",
+            "http://127.0.0.1:8765",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:8000",
+            "http://127.0.0.1:8000",
+            "http://192.168.100.95:8000",
+        }
+
+        if origin and origin not in allowed_origins:
+            return JSONResponse(
+                {"detail": "Origin tidak diizinkan."},
+                status_code=403
+            )
+
+    start = time.perf_counter()
+
+    response = await call_next(request)
+
     return response
 
 @app.get("/api/health")
@@ -406,7 +429,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.4.1"}
+            "output_dir":str(OUTPUT),"version":"0.4.2"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -867,6 +890,8 @@ def subtitle_preview(pid:str,body:SubtitleRequest):
 
 from backend.smart_routes import register as register_smart
 register_smart(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK,DATA,MODELS)
+from backend.caption_routes import register as register_caption
+register_caption(app,get,put,LOCK)
 
 @app.get("/api/projects/{pid}/outputs/{oid}/cover")
 def output_cover(pid:str,oid:str):
