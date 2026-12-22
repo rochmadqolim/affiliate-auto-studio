@@ -13,7 +13,8 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
-from engine.video import binary, duration, prepare, WRITE_BUDGET
+from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, get_preview
+from engine import resources
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
@@ -26,7 +27,7 @@ from engine.visual_templates import TemplateStore, CoverStyle, SubtitleStyle
 from engine.thumbnail import hook_for, extract_hook, generate, rank_frames, compose
 from PIL import Image
 from starlette.background import BackgroundTask
-from engine.model_catalog import ModelName, MODELS_CATALOG, model_path, model_ready
+from engine.model_catalog import ModelName, MODELS_CATALOG, DEFAULT_MODEL, model_path, model_ready
 
 from backend.daily_logging import LOG, configure, measured
 from backend.secure_auth import SecureAccess
@@ -81,7 +82,7 @@ class Settings(RenderConfig):
     normalize_audio: bool=True
     warm_grade: bool=False  # explicit True remains supported for legacy clients
     color_treatment: ColorTreatment="natural"
-    model: ModelName="base"
+    model: ModelName=DEFAULT_MODEL
     vocabulary: str=Field(default="",max_length=300)
     reference_script: str=Field(default="",max_length=12000)
     hook_text: str=Field(default="",max_length=400)
@@ -266,6 +267,7 @@ def hotwords_for(settings):
                      if x and x.strip())[:420]
 
 def transcribe_prepared(pid,prepared,total,settings,base,span):
+    if not model_ready(MODELS,settings["model"]):raise RuntimeError(f"Model {settings['model']} belum tersedia. Jalankan download-model.bat {settings['model']} atau pilih model tersedia.")
     with measured("transcription",pid):
         raw=transcribe(prepared,model_path(MODELS,settings["model"]),progress(pid,base,span),
                        hotwords=hotwords_for(settings))
@@ -293,6 +295,7 @@ def process_job(pid):
         prepared=f/"prepared.mp4"
         if not prepared.exists():
             if STORAGE.read()["policy"]["limit_bytes"]:STORAGE.check(int(duration(f/p["original_file"])*8*MiB),pid)
+            resources.guard("prepare")
             with measured("preprocess",pid):
                 prepared=prepare(f/p["original_file"],f,p["settings"],progress(pid,0,55))
         total=duration(prepared)
@@ -300,6 +303,14 @@ def process_job(pid):
         update(pid,duration=total,progress=55,stage="transcribe",message="Memulai transkripsi")
         phase="transcribe"
         cues=transcribe_prepared(pid,prepared,total,p["settings"],55,45)
+        # Generate a lower-resolution streaming proxy only for low-resource profiles.
+        # Preview failure is nonfatal: the existing prepared master remains usable.
+        width=resources.profile().preview_width
+        if width:
+            try:
+                update(pid,message="Menyiapkan preview ringan")
+                make_preview(prepared,total,width)
+            except Exception:LOG.warning("Lightweight preview unavailable; using master",exc_info=True)
         with LOCK:
             p=get(pid)
             p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="whisper",
@@ -366,6 +377,7 @@ def render_job(pid):
     budget_token=WRITE_BUDGET.set(lambda:STORAGE.available(pid))
     try:
         p=get(pid)
+        resources.guard("render")
         music=resolve_music(p["settings"]["music"])
         update(pid,status="rendering",stage="render",progress=0,message="Menganalisis narasi",error=None)
         out=reserve_output(p)
@@ -455,12 +467,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.5.5.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.6 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.5.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.6",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -573,7 +585,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.5.1"}
+            "output_dir":str(OUTPUT),"version":"0.5.6","resource":resources.report(),"default_model":DEFAULT_MODEL}
 
 @app.get("/api/projects")
 def list_projects():
@@ -763,7 +775,7 @@ def history_thumbnail(pid:str):
 def preview(pid:str):
     get(pid); path=folder(pid)/"prepared.mp4"
     if not path.exists(): raise HTTPException(404,"Preview belum tersedia.")
-    return FileResponse(path,media_type="video/mp4")
+    return FileResponse(get_preview(path,resources.profile().preview_width),media_type="video/mp4")
 
 @app.get("/api/projects/{pid}/subtitles/{kind}")
 def subtitles_file(pid:str,kind:Literal["original","reviewed"]):

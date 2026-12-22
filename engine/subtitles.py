@@ -56,18 +56,28 @@ def validate(cues: list[dict], total: float, previous: list[dict] | None = None)
     return result
 
 def transcribe(video: Path, model_path: Path, progress, *, hotwords: str = "") -> list[dict]:
+    if not (model_path/"model.bin").is_file():
+        raise RuntimeError("Model Whisper belum tersedia. Jalankan download-model.bat saat online, lalu coba lagi.")
+    from .resources import guard
+    from .worker_client import run_worker
+    name=(model_path.parent.name if model_path.name=="ct2-int8" else model_path.name).removeprefix("faster-whisper-")
+    guard(name)
+    return run_worker({"task":"transcribe","video":str(video.resolve()),"model":str(model_path.resolve()),"hotwords":hotwords},progress)
+
+def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str = "") -> list[dict]:
     if not (model_path/"model.bin").exists():
         raise RuntimeError("Model Whisper belum tersedia. Jalankan download-model.bat saat online, lalu coba lagi.")
+    from .resources import profile,process_options
     from faster_whisper import WhisperModel
     progress(.04,"Memuat Faster Whisper CPU INT8")
     model=WhisperModel(str(model_path),device="cpu",compute_type="int8",
-                      cpu_threads=max(1,min(6,os.cpu_count() or 2)),num_workers=1,local_files_only=True)
+                      cpu_threads=profile().whisper_threads,num_workers=1,local_files_only=True)
     # Decode audio with our known FFmpeg executable, avoiding PyAV API differences.
     import numpy as np
     from .video import binary
     audio=subprocess.run([binary("ffmpeg"),"-hide_banner","-v","error","-nostdin","-i",str(video.resolve()),
                           "-vn","-ac","1","-ar","16000","-f","f32le","pipe:1"],
-                         capture_output=True)
+                         capture_output=True,**process_options())
     if audio.returncode:
         raise RuntimeError("Ekstraksi audio gagal: "+audio.stderr.decode(errors="replace")[-1000:])
     samples=np.frombuffer(audio.stdout,dtype=np.float32)

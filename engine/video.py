@@ -4,12 +4,16 @@ import json, math, os, re, shutil, subprocess
 from pathlib import Path
 from typing import Callable
 from contextvars import ContextVar
+from functools import lru_cache
+import logging
+from . import resources
 
 # Per editing worker: optional maximum writable bytes for each FFmpeg output.
 WRITE_BUDGET=ContextVar("ffmpeg_write_budget",default=None)
 
 Progress = Callable[[float, str], None]
-THREADS = os.environ.get("AAS_FFMPEG_THREADS", "4")
+THREADS = "4"  # compatibility for older callers; actual jobs use current profile
+LOG=logging.getLogger("aas")
 
 def binary(name: str) -> str:
     configured = os.environ.get(name.upper() + "_PATH")
@@ -32,7 +36,44 @@ def duration(path: Path) -> float:
         raise RuntimeError("Durasi media tidak valid.")
     return value
 
-def run_ffmpeg(args: list[str], cwd: Path, seconds: float, progress: Progress | None = None,
+@lru_cache(maxsize=4)
+def qsv_available(executable):
+    """Probe an actual encode, not merely whether FFmpeg lists the encoder."""
+    if os.name!="nt":return False
+    try:
+        r=subprocess.run([executable,"-hide_banner","-loglevel","error","-nostdin",
+                          "-f","lavfi","-i","color=black:s=320x240:r=30",
+                          "-frames:v","2","-c:v","h264_qsv","-global_quality","23",
+                          "-pix_fmt","nv12","-f","null","-"],capture_output=True,timeout=12,
+                         **resources.process_options())
+        return r.returncode==0
+    except (OSError,subprocess.SubprocessError):return False
+
+def qsv_args(args):
+    args=list(args)
+    i=args.index("-c:v")
+    if args[i+1]!="libx264":return args
+    args[i+1]="h264_qsv"
+    for key in ("-threads","-crf","-preset"):
+        if key in args:
+            j=args.index(key);del args[j:j+2]
+    if "-pix_fmt" in args:args[args.index("-pix_fmt")+1]="nv12"
+    # Only the codec's encoding options change, never the filter graph or timeline.
+    return [*args[:-1],"-global_quality","20","-preset","medium",args[-1]]
+
+def run_ffmpeg(args, cwd, seconds, progress=None, label="FFmpeg"):
+    option=os.getenv("AAS_ENCODER","auto")
+    allowed=(label=="Lightweight preview" and option in ("auto","qsv")) or (label in ("Rendering final","Rendering Sharing") and option=="qsv")
+    if allowed and "-c:v" in args and args[args.index("-c:v")+1]=="libx264" and qsv_available(binary("ffmpeg")):
+        try:
+            return _run_ffmpeg(qsv_args(args),cwd,seconds,progress,label)
+        except RuntimeError:
+            LOG.warning("QSV encode failed; retrying CPU encoder.",exc_info=True)
+            # All callers target a disposable output, never overwrite a committed final.
+            return _run_ffmpeg(args,cwd,seconds,progress,label)
+    return _run_ffmpeg(args,cwd,seconds,progress,label)
+
+def _run_ffmpeg(args: list[str], cwd: Path, seconds: float, progress: Progress | None = None,
                label: str = "FFmpeg") -> None:
     cwd.mkdir(parents=True, exist_ok=True)
     log = cwd / "ffmpeg.log"
@@ -45,11 +86,11 @@ def run_ffmpeg(args: list[str], cwd: Path, seconds: float, progress: Progress | 
         if cap<=0:raise RuntimeError("Storage tidak cukup untuk FFmpeg.")
         args=[*args[:-1],"-fs",str(cap),args[-1]]
     cmd = [binary("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-loglevel", "warning",
-           "-filter_threads", THREADS, "-filter_complex_threads", THREADS,
+           "-filter_threads", resources.ffmpeg_threads(), "-filter_complex_threads", resources.ffmpeg_threads(),
            "-progress", "pipe:1", "-nostats", *args]
     with log.open("w", encoding="utf-8") as err:
         with subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=err,
-                              text=True, encoding="utf-8", errors="replace") as proc:
+                              text=True, encoding="utf-8", errors="replace",**resources.process_options()) as proc:
             assert proc.stdout
             for line in proc.stdout:
                 if progress and line.startswith("out_time_us="):
@@ -89,7 +130,7 @@ def keep_intervals(total: float, silences: list[tuple[float, float]], padding: f
 def detect_silences(path: Path, total: float, threshold: int, minimum: float, *, smart: bool=False) -> list[tuple[float,float]]:
     p = subprocess.run([binary("ffmpeg"), "-hide_banner", "-nostdin", "-i", str(path.resolve()),
                         "-vn", "-af", ("aresample=async=1:first_pts=0," if smart else "")+f"silencedetect=noise={threshold}dB:d={minimum}", "-f", "null", "-"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",**resources.process_options())
     if p.returncode:
         raise RuntimeError("Deteksi silence gagal: " + p.stderr[-1000:])
     current, result = None, []
@@ -105,7 +146,7 @@ def detect_silences(path: Path, total: float, threshold: int, minimum: float, *,
     return result
 
 def encode_video(preset: str = "veryfast") -> list[str]:
-    return ["-c:v","libx264","-threads",THREADS,"-preset",preset,"-crf","20",
+    return ["-c:v","libx264","-threads",resources.ffmpeg_threads(),"-preset",preset,"-crf","20",
             "-pix_fmt","yuv420p","-r","30","-c:a","aac","-b:a","160k","-ar","48000",
             "-ac","2","-movflags","+faststart"]
 
@@ -163,3 +204,35 @@ def prepare(original: Path, folder: Path, settings: dict, progress: Progress) ->
         "removed_seconds":max(0,total-clip_seconds)},indent=2),encoding="utf-8")
     shutil.rmtree(work)
     return folder/"prepared.mp4"
+
+
+def preview_path(prepared, width):
+    stat=prepared.stat()
+    return prepared.parent/f"preview-{width}-{stat.st_mtime_ns}-{stat.st_size}.mp4"
+
+def make_preview(prepared, total, width):
+    """Bounded proxy; failure is optional and never affects the master."""
+    if width not in (480,540):return None
+    resources.guard("preview")
+    path=preview_path(prepared,width)
+    if path.is_file() and not path.is_symlink():return path
+    tmp=path.with_suffix(".tmp.mp4")
+    if tmp.is_symlink():raise RuntimeError("Path preview tidak aman.")
+    try:
+        args=["-i",str(prepared.resolve()),"-map","0:v:0","-map","0:a:0",
+              "-vf",f"scale={width}:-2:flags=fast_bilinear,setsar=1",
+              "-c:v","libx264","-threads",resources.ffmpeg_threads(),"-preset","ultrafast",
+              "-crf","27","-pix_fmt","yuv420p","-c:a","copy","-movflags","+faststart",str(tmp.resolve())]
+        run_ffmpeg(args,prepared.parent,total,label="Lightweight preview")
+        if not tmp.is_file() or abs(duration(tmp)-total)>.20:raise RuntimeError("Timeline preview tidak sesuai.")
+        tmp.replace(path)
+        return path
+    finally:
+        if tmp.exists() and not tmp.is_symlink():tmp.unlink()
+
+def get_preview(prepared, width):
+    if width in (480,540):
+        for w in (width,480 if width==540 else 540):
+            p=preview_path(prepared,w)
+            if p.is_file() and not p.is_symlink() and p.stat().st_size>0:return p
+    return prepared

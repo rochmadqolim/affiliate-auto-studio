@@ -10,6 +10,7 @@ from contextlib import contextmanager
 import uvicorn
 from backend import secure_network as net
 from backend.secure_auth import AuthStore, configure_store
+from engine import resources
 
 ROOT = net.ROOT
 
@@ -38,10 +39,12 @@ def studio_lock():
 
 def show_startup(access, pin, adapter):
     print("\n" + "=" * 52)
-    print(" AFFILIATE AUTO STUDIO v0.5.5.1")
-    print(" Automatic IP Detection & Dynamic Passcode")
+    print(" AFFILIATE AUTO STUDIO v0.5.6")
+    print(" Lightweight Studio & Resource Optimization")
     print("=" * 52)
     print("[OK] Application startup complete | Authentication ON")
+    r=resources.report()
+    print(f"Resource    : {r['name'].upper()} | Whisper {r['whisper_threads']} / FFmpeg {r['ffmpeg_threads']} threads")
     print(f"Access mode : {access.mode.upper()}   | Port: {access.port}")
     print(f"Local       : http://127.0.0.1:{access.port}")
     if access.tail: print(f"Tailscale   : http://{access.tail}:{access.port}")
@@ -83,7 +86,12 @@ def main():
     parser.add_argument("--lan-ip",help="Manual laptop IPv4 override for explicitly enabled LAN")
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--reset-pin",action="store_true",help="Deprecated: PIN rotates automatically on normal startup")
+    parser.add_argument("--profile",choices=resources.PROFILES,help="Resource profile (default auto)")
+    parser.add_argument("--encoder",choices=resources.ENCODERS,help="auto: QSV proxy if available; cpu: CPU only; qsv: opt-in QSV final with fallback")
     args=parser.parse_args()
+    if args.profile:os.environ["AAS_RESOURCE_PROFILE"]=args.profile
+    if args.encoder:os.environ["AAS_ENCODER"]=args.encoder
+    if os.getenv("AAS_RESOURCE_PROFILE","auto") not in resources.PROFILES or os.getenv("AAS_ENCODER","auto") not in resources.ENCODERS:raise ValueError("Konfigurasi resource tidak valid.")
     if args.reset_pin:
         print("PIN kini otomatis berubah. Jalankan start.bat tanpa --reset-pin.")
         return

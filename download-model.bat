@@ -6,7 +6,7 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 set "MODEL=%~1"
-if "%MODEL%"=="" set "MODEL=base"
+if "%MODEL%"=="" set "MODEL=small-id"
 echo Internet diperlukan hanya untuk download model satu kali.
 set HF_HUB_OFFLINE=
 set TRANSFORMERS_OFFLINE=

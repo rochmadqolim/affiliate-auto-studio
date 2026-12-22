@@ -85,7 +85,8 @@ def source_image(root,video,design):
 @lru_cache(maxsize=1)
 def session(path):
     import onnxruntime as ort
-    opts=ort.SessionOptions();opts.intra_op_num_threads=2;opts.inter_op_num_threads=1
+    from .resources import profile
+    opts=ort.SessionOptions();opts.intra_op_num_threads=min(2,profile().ffmpeg_threads);opts.inter_op_num_threads=1
     return ort.InferenceSession(str(path),sess_options=opts,providers=["CPUExecutionProvider"])
 
 def segment(image,root,model):
@@ -95,7 +96,14 @@ def segment(image,root,model):
     if path.exists():return Image.open(path).convert("L")
     arr=np.asarray(image.resize((320,320)),dtype=np.float32)/255
     arr=(arr-np.array([.485,.456,.406],np.float32))/np.array([.229,.224,.225],np.float32)
-    sess=session(str(model));pred=np.squeeze(sess.run(None,{sess.get_inputs()[0].name:arr.transpose(2,0,1)[None]})[0])
+    from .resources import guard
+    guard("thumbnail")
+    sess=session(str(model))
+    try:pred=np.squeeze(sess.run(None,{sess.get_inputs()[0].name:arr.transpose(2,0,1)[None]})[0])
+    finally:
+        # Cached mask on disk remains reusable; do not pin ONNX session in RAM.
+        session.cache_clear()
+        del sess
     lo,hi=float(pred.min()),float(pred.max())
     mask=Image.fromarray(np.uint8(255*(pred-lo)/max(hi-lo,1e-8))).resize((W,H),Image.Resampling.LANCZOS)
     mask.save(path);return mask

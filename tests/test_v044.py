@@ -47,7 +47,7 @@ class MinimalWorkspaceTests(unittest.TestCase):
     def test_defaults_and_legacy_hook(self):
         s=Settings(product="P",problem="Q").model_dump()
         self.assertTrue(s["unmirror"] and s["normalize_audio"])
-        self.assertEqual(s["model"],"base")
+        self.assertEqual(s["model"],"small-id")
         p={"settings":{**s,"hook_text":"Hook lama","reference_script":"Hook: Naskah"},"cues":CUES}
         self.assertEqual(hook_for(p),"Hook lama")
         p["settings"]["hook_text"]=""
@@ -56,4 +56,4 @@ class MinimalWorkspaceTests(unittest.TestCase):
         self.assertEqual(hook_for(p),CUES[0]["text"])
 
     def test_version(self):
-        self.assertEqual(self.client.get("/api/health").json()["version"],"0.5.4.1")
+        self.assertEqual(self.client.get("/api/health").json()["version"],"0.5.6")

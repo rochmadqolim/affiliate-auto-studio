@@ -59,10 +59,10 @@ call npm run build
 if errorlevel 1 (popd & goto :fail)
 popd
 echo.
-echo Download model Whisper? Base disarankan untuk penggunaan CPU.
-choice /C YN /M "Download model base sekarang"
+echo Download model Whisper? Small-ID INT8 disarankan untuk Bahasa Indonesia.
+choice /C YN /M "Download model small-id sekarang"
 if errorlevel 2 goto :done
-call download-model.bat base
+call download-model.bat small-id
 if errorlevel 1 goto :fail
 :done
 echo Setup selesai. Jalankan start.bat.

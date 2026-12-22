@@ -10,7 +10,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 MODULES=("tests.test_v032","tests.test_v042","tests.test_v051","tests.test_v0511",
-         "tests.test_v052","tests.test_v053","tests.test_v025")
+         "tests.test_v052","tests.test_v053","tests.test_v025","tests.test_v044")
 PIN="591472"  # test-only, never used by the application setup
 
 def main():

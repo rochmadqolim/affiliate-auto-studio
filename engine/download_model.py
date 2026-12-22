@@ -3,7 +3,7 @@ import argparse
 import os
 from pathlib import Path
 from huggingface_hub import snapshot_download
-from .model_catalog import MODELS_CATALOG, model_path, model_ready
+from .model_catalog import MODELS_CATALOG, DEFAULT_MODEL, model_path, model_ready
 
 def download(size:str,models_dir:Path)->Path:
     repo, subdir=MODELS_CATALOG[size]
@@ -22,7 +22,7 @@ def download(size:str,models_dir:Path)->Path:
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--size",choices=list(MODELS_CATALOG),default="base")
+    parser.add_argument("--size",choices=list(MODELS_CATALOG),default=DEFAULT_MODEL)
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
     download(args.size,Path(os.environ.get("AAS_MODELS_DIR",str(root/"models"))).resolve())

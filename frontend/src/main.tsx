@@ -33,7 +33,7 @@ type TranscriptBackup={id:string;created_at:string;revision:number;model:string}
 type Project={smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
 type Health={ffmpeg:boolean;models:string[];music:string[];output_dir:string;version:string}
 const BASE:RenderConfig={style:'Cinematic Editorial',caption_mode:'word',motion:true,auto_zoom:true,music:null,music_volume:10,noise_reduction:false}
-const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,cut_mode:'natural',remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:false,color_treatment:'natural',model:'base',vocabulary:'',reference_script:'',hook_text:''}
+const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,cut_mode:'natural',remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:false,color_treatment:'natural',model:'small-id',vocabulary:'',reference_script:'',hook_text:''}
 const ASR_MODELS=[
   ['tiny','Tiny · ringan'],['base','Base'],['small','Small'],
   ['small-id','Small ID · Bahasa Indonesia'],['medium','Medium · lebih berat'],
@@ -102,7 +102,7 @@ function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreat
   const [script,setScript]=useState(false)
   const fileInput=useRef<HTMLInputElement>(null)
   const set=<K extends keyof Settings>(k:K,v:Settings[K])=>changeSettings(s=>({...s,[k]:v}))
-  useEffect(()=>{if(health?.models.length&&!health.models.includes(values.model))changeSettings(s=>({...s,model:health.models.includes('base')?'base':health.models[0]}))},[health?.models.join(','),mode])
+  useEffect(()=>{if(health?.models.length&&!health.models.includes(values.model))changeSettings(s=>({...s,model:health.models.includes('small-id')?'small-id':health.models.includes('base')?'base':health.models[0]}))},[health?.models.join(','),mode])
   const cutModes=[['off','Off','Pertahankan semua jeda.'],['natural','Natural','Potong jeda panjang, ritme tetap natural.'],['dynamic','Dynamic','Padatkan jeda lebih agresif.']] as const
   const canSubmit=!!file&&(isSharing||!!settings.product.trim()&&!!settings.problem.trim())&&!working&&health?.ffmpeg!==false
   return <form onSubmit={e=>{e.preventDefault();if(canSubmit&&file)onCreate(file,values)}} className="new-canvas-form">
@@ -216,7 +216,7 @@ function App(){
   const [showFind,setShowFind]=useState(false)
   const [currentTime,setCurrentTime]=useState(0)
   const [videoPlaying,setVideoPlaying]=useState(false)
-  const [asrModel,setAsrModel]=useState('base')
+  const [asrModel,setAsrModel]=useState('small-id')
   const [asrScript,setAsrScript]=useState('')
   const [asrVocabulary,setAsrVocabulary]=useState('')
   const [activeOutput,setActiveOutput]=useState<Output|null>(null)

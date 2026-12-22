@@ -96,14 +96,21 @@ def plan_cuts(total: float, speech, quiet, mode: str):
 
 
 def detect_speech(path: Path, total: float) -> list[tuple[float,float]]:
+    from .resources import guard
+    from .worker_client import run_worker
+    guard("thumbnail")
+    return [tuple(x) for x in run_worker({"task":"vad","video":str(path.resolve()),"duration":total})]
+
+def _detect_speech_local(path: Path, total: float) -> list[tuple[float,float]]:
     # The pinned faster-whisper distribution already bundles the local VAD model.
     import numpy as np
     from faster_whisper.vad import VadOptions, get_speech_timestamps
     from .video import binary
+    from .resources import process_options
     audio = subprocess.run([binary("ffmpeg"), "-hide_banner", "-loglevel", "error",
         "-nostdin","-i",str(path.resolve()),"-map","0:a:0","-vn",
         "-af","aresample=async=1:first_pts=0", "-ac","1", "-ar","16000",
-        "-f","f32le","pipe:1"], capture_output=True, check=True, timeout=180)
+        "-f","f32le","pipe:1"], capture_output=True, check=True, timeout=180,**process_options())
     samples=np.frombuffer(audio.stdout,dtype="<f4")
     if not len(samples) or not np.isfinite(samples).all():
         raise ValueError("Invalid audio samples")

@@ -142,7 +142,7 @@ class Storage:
                                 if key in seen_files:return
                                 seen_files.add(key)
                             target=classes.get(path,kind)
-                            if project and path.parent.name=='smart_thumbnail' and re.fullmatch(r'[a-f0-9]+\.(frame|mask)\.png',path.name):target='cache'
+                            if project and ((path.parent.name=='smart_thumbnail' and re.fullmatch(r'[a-f0-9]+\.(frame|mask)\.png',path.name)) or (path.parent.parent==m.PROJECTS and re.fullmatch(r'preview-(480|540)-[0-9]+-[0-9]+\.mp4',path.name))):target='cache'
                             cat[target]+=n
                     except OSError:pass
                 for root in roots:
@@ -170,9 +170,15 @@ class Storage:
     def cache_files(self,pid):
         if not re.fullmatch(r'[a-f0-9]{32}',pid):return []
         root=self.m.PROJECTS/pid/'smart_thumbnail'
-        if not safe_path(root):return []
-        try:return [p for p in root.iterdir() if re.fullmatch(r'[a-f0-9]+\.(frame|mask)\.png',p.name) and safe(p) and p.is_file()]
-        except OSError:return []
+        found=[]
+        if safe_path(root):
+            try:found.extend(p for p in root.iterdir() if re.fullmatch(r'[a-f0-9]+\.(frame|mask)\.png',p.name) and safe(p) and p.is_file())
+            except OSError:pass
+        project=root.parent
+        if safe_path(project):
+            try:found.extend(p for p in project.iterdir() if re.fullmatch(r'preview-(480|540)-[0-9]+-[0-9]+\.mp4',p.name) and safe(p) and p.is_file())
+            except OSError:pass
+        return found
     def candidates(self,d):
         t=time.time();result={'projects':[],'cache':[],'logs':[],'temp':[]}
         rows=self.rows();owners={}
@@ -188,7 +194,7 @@ class Storage:
                 if x.stat().st_mtime<=t-d['policy']['cache_hours']*3600:result['cache'].append(x)
             root=self.m.PROJECTS/pid
             if re.fullmatch(r"[a-f0-9]{32}",pid) and safe_path(root):
-                for x in [root/'prepared.tmp.mp4',root/'work']:
+                for x in [root/'prepared.tmp.mp4',root/'work',*[p for p in root.glob('preview-*.tmp.mp4') if re.fullmatch(r'preview-(480|540)-[0-9]+-[0-9]+\.tmp\.mp4',p.name)]]:
                     if not self.protected_path(x) and safe_tree(x) and x.stat().st_mtime<t-86400:result['temp'].append(x)
         logs=self.m.DATA/'logs'
         if safe_path(logs):

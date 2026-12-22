@@ -3,6 +3,8 @@ from pathlib import Path
 from typing import Literal
 
 ModelName = Literal["tiny","base","small","small-id","medium","large-v3-turbo"]
+DEFAULT_MODEL = 'small-id'
+LIGHTWEIGHT_MODELS = ('small-id','base')
 MODELS_CATALOG = {
     "tiny": ("Systran/faster-whisper-tiny",""),
     "base": ("Systran/faster-whisper-base",""),
