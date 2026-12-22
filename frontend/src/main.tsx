@@ -63,6 +63,7 @@ const configFrom=(s:Settings):RenderConfig=>({style:s.style,caption_mode:s.capti
 const payload=(data:unknown):RequestInit=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 async function api<T>(path:string,options?:RequestInit):Promise<T>{
   const res=await fetch('/api'+path,options)
+  if(res.status===401){window.location.replace('/');throw new Error('Sesi berakhir. Login kembali.')}
   if(!res.ok){let msg='HTTP '+res.status;try{const obj=await res.json();msg=typeof obj.detail==='string'?obj.detail:JSON.stringify(obj.detail??obj)}catch{}throw new Error(msg)}
   return res.json()
 }
@@ -452,7 +453,7 @@ function App(){
         <StorageButton data={storageData} onClick={()=>setStorageOpen(true)}/>
         <AppearanceToolbar value={appearance} onChange={setAppearance}/>
       </nav>
-      <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.4.1'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
+      <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.5'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
       <StorageModal open={storageOpen} data={storageData} onSave={saveStoragePolicy} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryOpen(true);setStorageOpen(false)}}/>
       {historyOpen&&<ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={pinProject} pinning={storageMutating} busy={busy} working={working||deleting} statusLabels={statusLabels}/>}
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>

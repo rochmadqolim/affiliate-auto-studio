@@ -1,0 +1,63 @@
+{
+  "version": "0.5.5",
+  "status": "rolled_back",
+  "files": {
+    ".env.aas": {
+      "before": null,
+      "after": "b8c532851e8a08979a24b7eacd33c02e775cfb389392ee9ea158a1d9fb293afe"
+    },
+    "backend/launch.py": {
+      "before": "bc13d75ac4172e5f69ab1776e11cd148466b27cedb33aa126a8e12711c7c73c7",
+      "after": "f7898b3b91ddd6557e4b1d9ebfa6a6cd1d4e18d4681bb9f0b336d0afc298c344"
+    },
+    "backend/main.py": {
+      "before": "00c0db25d7fc9b42297cedc6eb6192541e271ac78f7d203980f7c0a6e7bd8f49",
+      "after": "c390d368e6669cd0458ec82d38e03b6e4aa0831297e744abbff1f8250f9fd153"
+    },
+    "backend/secure_auth.py": {
+      "before": null,
+      "after": "e2451774fcd2b3b2e0d613e5b09abb605858ffb39faf711a0d6c41010887a7cf"
+    },
+    "backend/secure_network.py": {
+      "before": null,
+      "after": "207035e118de0fc6a21349520755b707d2ffd3510c67326a22d5d757572d64d8"
+    },
+    "frontend/dist/assets/index-Bt0H9q6U.js": {
+      "before": null,
+      "after": "4463bd8c58d834dda3e1757f7d2e754dd1b5acc5d689cbe7dc3b0a99961f9e35"
+    },
+    "frontend/dist/index.html": {
+      "before": "430728ab8545078395cd3393b60bddea3158577a2268f54ff584e5350d64678c",
+      "after": "dd726c152726d4100b45e504bb84ef48ee208423cebeb2a5b377bed4bccc297e"
+    },
+    "frontend/package-lock.json": {
+      "before": "bd479613a7a5a1a45cca0f5f21a236d8df86ce5aa70fb1f98ab18ef035109e42",
+      "after": "2df1f83234755fbcdfebf65fd3458c5ec2793c87b9b858440144b99fbda99234"
+    },
+    "frontend/package.json": {
+      "before": "2ff9f06068f91a093626a4fcb7d69f8689a64dfccd36118bfec6c21c8b07357a",
+      "after": "a8cc4597ff40ffe5b3cbedce604c8923d5dd6ca59187b8b4956d46ce10d085fc"
+    },
+    "frontend/src/AppearanceToolbar.tsx": {
+      "before": "0df96e1fa1322564c022d91a725e70b43eff0e44bc22bbabdbb472594b94fe9c",
+      "after": "874c88e9330dc3a5e1c8f7e5c80b2cb93967bf5dc6eb67ff526ddb648aa737e7"
+    },
+    "frontend/src/main.tsx": {
+      "before": "7bfccf9ca1c02d0e3b16eb86835f48abb22606b0dcf4a7276fc74a2b9e3bb8a2",
+      "after": "e7212102efb6cc21d6714b8c9a6b6462f8df82b91c3e808bb84d28f2893ffa30"
+    },
+    "tests/run_v055_regressions.py": {
+      "before": null,
+      "after": "92fc616b0b10ddd553eb54db8d20f364c5364bd58761a35a43d444157290996b"
+    },
+    "tests/test_v055.py": {
+      "before": null,
+      "after": "bd374a4eb9ec3d0c26bd0d449404c42c7e94e7c857104042803697cd869e10a9"
+    }
+  },
+  "data_snapshot_checksums": {
+    "studio.sqlite3": "5692dd6e4e2e127397c44583059d9de945b28f55cc37d41837e5336f516267f9",
+    "visual_templates.json": "b822b636430336c8099218157e0a4fa824135aa0c51e6b045af2a85df405ccc2",
+    "storage_policy.json": "deeb84f458cd81613d8936f107c4e0ed09643e24b3b2b848a8140d0a590d2a34"
+  }
+}

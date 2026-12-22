@@ -1,0 +1,1 @@
+{"policy": {"enabled": false, "completed_days": 7, "unfinished_days": 14, "log_days": 7, "cache_hours": 24, "limit_bytes": 10737418240}, "grace_until": 1797867430.3386502, "pins": [], "last_cleanup": {"deleted": 0, "bytes": 0, "errors": [], "at": 1797781043.5816667}}

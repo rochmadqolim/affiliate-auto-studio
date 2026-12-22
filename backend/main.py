@@ -12,7 +12,6 @@ import logging, copy, json, os, re, shutil, sqlite3, subprocess, uuid, time, tem
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from engine.video import binary, duration, prepare, WRITE_BUDGET
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
@@ -30,7 +29,7 @@ from starlette.background import BackgroundTask
 from engine.model_catalog import ModelName, MODELS_CATALOG, model_path, model_ready
 
 from backend.daily_logging import LOG, configure, measured
-from backend.network import launcher_hosts, launcher_origins, launcher_client_allowed
+from backend.secure_auth import SecureAccess
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA=Path(os.getenv("AAS_DATA_DIR",str(ROOT))).resolve()
@@ -141,10 +140,23 @@ class ImportSRT(BaseModel):
 def now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
+class ClosingConnection(sqlite3.Connection):
+    """Transaction context closes the handle explicitly (Windows-safe)."""
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
+
 def connect():
-    con=sqlite3.connect(DB,timeout=20)
-    con.execute("PRAGMA journal_mode=WAL")
-    return con
+    # Preserve the existing raw connection API used by project deletion.
+    con=sqlite3.connect(DB,timeout=20,factory=ClosingConnection)
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        return con
+    except BaseException:
+        con.close()
+        raise
 
 def init():
     with LOCK,connect() as con:
@@ -443,38 +455,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.5.4.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.5.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.4.1",lifespan=lifespan)
-async def local_origin(request: Request, call_next):
-    if not launcher_client_allowed(request.client.host if request.client else ""):
-        return JSONResponse({"detail":"Akses hanya dari jaringan lokal."},status_code=403)
-    if request.method not in {"GET", "HEAD", "OPTIONS"}:
-        origin = request.headers.get("origin")
-
-        allowed_origins = {
-            "http://localhost:8765",
-            "http://127.0.0.1:8765",
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:8000",
-            "http://127.0.0.1:8000",
-            "http://192.168.100.95:8000",
-        }
-
-        if origin and origin not in launcher_origins(allowed_origins):
-            return JSONResponse(
-                {"detail": "Origin tidak diizinkan."},
-                status_code=403
-            )
-
-    start = time.perf_counter()
-
-    return await call_next(request)
-
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.5.1",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -535,17 +521,7 @@ class StorageGuard:
             if reserved:await run_in_threadpool(STORAGE.release,rid)
             if begun:await run_in_threadpool(STORAGE.end,pid)
 app.add_middleware(StorageGuard)
-app.middleware("http")(local_origin)
-# app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]"])
-app.add_middleware(
-    TrustedHostMiddleware,
-    allowed_hosts=launcher_hosts([
-        "localhost",
-        "127.0.0.1",
-        "[::1]",
-        "192.168.100.95"
-    ])
-)
+app.add_middleware(SecureAccess)
 
 
 def storage_admission_cleanup(extra=0):
@@ -597,7 +573,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.4.1"}
+            "output_dir":str(OUTPUT),"version":"0.5.5.1"}
 
 @app.get("/api/projects")
 def list_projects():
