@@ -443,12 +443,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.5.4 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.5.4.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.4",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.5.4.1",lifespan=lifespan)
 async def local_origin(request: Request, call_next):
     if not launcher_client_allowed(request.client.host if request.client else ""):
         return JSONResponse({"detail":"Akses hanya dari jaringan lokal."},status_code=403)
@@ -597,7 +597,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.4"}
+            "output_dir":str(OUTPUT),"version":"0.5.4.1"}
 
 @app.get("/api/projects")
 def list_projects():

@@ -1,0 +1,59 @@
+{
+  "version": "0.5.4.1",
+  "status": "installed",
+  "files": {
+    "backend/launch.py": {
+      "before": "d7324e1a956204aa72bcf9d4d1d24a200260e5aa5a9286f76dca66e962c457d7",
+      "after": "bc13d75ac4172e5f69ab1776e11cd148466b27cedb33aa126a8e12711c7c73c7"
+    },
+    "backend/main.py": {
+      "before": "01224e2ebf8c2b9f8ce62300731d5c9c7310fb06b59346938e50da95fd75f825",
+      "after": "00c0db25d7fc9b42297cedc6eb6192541e271ac78f7d203980f7c0a6e7bd8f49"
+    },
+    "frontend/dist/assets/index-CRuPNiFC.css": {
+      "before": null,
+      "after": "d65bd72a0bfc889246ced6870308c10ef05bce3325dd6f337be039c11ab9a9f2"
+    },
+    "frontend/dist/assets/index-Cp5tb-rP.js": {
+      "before": null,
+      "after": "e254b15aaf043966bf18a8fa474a7c136803c648b5ffb8f9314469f26b9f8d6e"
+    },
+    "frontend/dist/index.html": {
+      "before": "f9a58d2200e16b2772c9f7aecfc4f391dce79b9ac6467d8d66b679ced6fb9eec",
+      "after": "430728ab8545078395cd3393b60bddea3158577a2268f54ff584e5350d64678c"
+    },
+    "frontend/package-lock.json": {
+      "before": "658a89fef1053c9313cfe0ea549e766f57d42122703ec30b531e7fa34a731fd1",
+      "after": "bd479613a7a5a1a45cca0f5f21a236d8df86ce5aa70fb1f98ab18ef035109e42"
+    },
+    "frontend/package.json": {
+      "before": "1b29125c50e01f461fd2f865a2f88475d8cf0b51acb2ec1e79d19c3e66e86c9c",
+      "after": "2ff9f06068f91a093626a4fcb7d69f8689a64dfccd36118bfec6c21c8b07357a"
+    },
+    "frontend/src/main.tsx": {
+      "before": "9e5133437a08907ed58625a54dbc546edc5bd97b76a2ce9b22c013194a896353",
+      "after": "7bfccf9ca1c02d0e3b16eb86835f48abb22606b0dcf4a7276fc74a2b9e3bb8a2"
+    },
+    "frontend/src/style.css": {
+      "before": "2dd6fce4d3b334a65785a1485e951b5d6c253826871b5197a957edfa1ea6be56",
+      "after": "a24d9b3e2c0f05b130a17855bcecc8f416bac731dd4d94c43ce67da32c2b1cf7"
+    },
+    "tests/test_v044.py": {
+      "before": "5ae89f5e5b363657fbf5066fb96d7cfc30214c08328ac26f39650e381c45fa0d",
+      "after": "5b3757fc9839bf35a1461127834315b8bbdea359b7f9546ffc6689e946fd5e51"
+    },
+    "tests/ui_v053.py": {
+      "before": "a3ca9eade8d54f77ce11aa4d42ed79315414319dd1e9ffe0dd78440c9bbba727",
+      "after": "b0d6cf5ac49c99dba02a7522a6315e996605ed1c0be6402ac3e3f37053b2b8ec"
+    },
+    "tests/ui_v0541.py": {
+      "before": null,
+      "after": "c5ca2ec1c280f50d933075507996e680a514f3142f15e83ca2254aba84c16b98"
+    }
+  },
+  "data_snapshot_checksums": {
+    "studio.sqlite3": "e58e554449cc0a3ecd4ee8aed304460f0e3e25b2e91e23f03c4f31e0e09eba66",
+    "visual_templates.json": "b822b636430336c8099218157e0a4fa824135aa0c51e6b045af2a85df405ccc2",
+    "storage_policy.json": "78cc92a9fc35f8cac636fe05f3908d539e4317f1953e63428df91569146f03b9"
+  }
+}

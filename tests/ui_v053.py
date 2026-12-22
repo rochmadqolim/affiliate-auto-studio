@@ -85,6 +85,9 @@ print(json.dumps(ids))
     page.wait_for_function("Array.from(document.querySelectorAll('.history-thumbnail img')).some(i=>i.complete&&i.naturalWidth>0)")
     page.screenshot(path=str(SCREEN/f"history-{w}.png"))
     page.get_by_role("button",name="Active demo · PAS").click();page.get_by_role("button",name="Import SRT",exact=True).wait_for()
+    if w<651:
+     back=page.get_by_role("button",name="Kembali ke Project History")
+     back.click();page.get_by_role("button",name="Active demo · PAS").wait_for()
     page.get_by_role("button",name="Switch to light mode").click()
     if w==1366:
      text=page.locator(".cue-content textarea").first;text.fill("Draft masih ada")
@@ -101,6 +104,7 @@ print(json.dumps(ids))
      dialog.get_by_role("combobox",name="Completed projects").click();dialog.get_by_role("option",name="7",exact=True).click()
      page.wait_for_function("async()=> (await (await fetch('/api/storage')).json()).policy.completed_days===7")
     dialog.get_by_role("button",name="Done").click();dialog.wait_for(state="hidden")
+    if w<651:page.get_by_role("button",name="Active demo · PAS").click()
     assert page.get_by_role("button",name="Import SRT",exact=True).is_visible()
     if w==1366:assert text.input_value()=="Draft masih ada"
     assert not errors,errors

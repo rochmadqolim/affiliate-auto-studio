@@ -3,7 +3,7 @@ import {CompactSlider,ThemedSelect,ToggleSwitch} from './Controls'
 import React, {useEffect, useRef, useState, useCallback} from 'react'
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
-import {AudioLines, ArrowRight, Check, CheckCircle2, ChevronDown, Clapperboard, CloudOff, Crop, Download, Film, Folder, FolderOpen, HardDrive, History, LoaderCircle, Monitor, Music2, Plus, Scissors, Search, Sparkles, Upload, Video, X, AlertTriangle, Settings2, Pencil, Play, RotateCcw, Captions, Merge, RefreshCw, Trash2, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Image as ImageIcon} from 'lucide-react'
+import {AudioLines, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Clapperboard, CloudOff, Crop, Download, Film, Folder, FolderOpen, HardDrive, History, LoaderCircle, Monitor, Music2, Plus, Scissors, Search, Sparkles, Upload, Video, X, AlertTriangle, Settings2, Pencil, Play, RotateCcw, Captions, Merge, RefreshCw, Trash2, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Image as ImageIcon} from 'lucide-react'
 import {activeWordIndex} from './wordTiming'
 import './style.css'
 import {VisualStudio} from './VisualStudio'
@@ -88,7 +88,7 @@ function RenderOptions({value,onChange,health,disabled=false,afterProcessing=fal
 function SharingProfilePicker({value,onChange,disabled=false}:{value:SharingProfile;onChange:(v:SharingProfile)=>void;disabled?:boolean}){
  return <div className="sharing-profiles" role="group" aria-label="Sharing editing profile">{(Object.keys(SHARING_PROFILES) as SharingProfile[]).map(id=><button type="button" key={id} aria-pressed={value===id} className={'canvas-choice sharing-choice '+(value===id?'selected':'')} disabled={disabled} onClick={()=>onChange(id)}><strong>{SHARING_PROFILES[id].label}</strong><small>{SHARING_PROFILES[id].detail}</small></button>)}</div>
 }
-function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file:File,s:Settings)=>void;working:boolean}){
+function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreate:(file:File,s:Settings)=>void;working:boolean;mobile:boolean}){
   const [settings,setSettings]=useState<Settings>(DEFAULT)
   const [mode,setMode]=useState<ContentMode>('affiliate')
   const [sharingSettings,setSharingSettings]=useState<Settings>({...DEFAULT,content_mode:'sharing',framework:'Sharing',sharing_title:'',sharing_profile:'cinematic_editorial'})
@@ -129,7 +129,7 @@ function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file
           <label className="field">Nama produk<input required maxLength={100} disabled={working} placeholder="Contoh: Shampoo" value={settings.product} onChange={e=>set('product',e.target.value)}/></label>
           <label className="field">Permasalahan produk<textarea required maxLength={500} rows={2} disabled={working} placeholder="Masalah yang ingin diselesaikan" value={settings.problem} onChange={e=>set('problem',e.target.value)}/></label>
           <div className="field compact-choice-field"><span id="framework-label">Content framework</span><div className="canvas-choices" role="group" aria-labelledby="framework-label">{FRAMEWORKS.map(([key])=><button type="button" key={key} disabled={working} aria-pressed={key===settings.framework} onClick={()=>set('framework',key)} className={'canvas-choice '+(key===settings.framework?'selected':'')}>{key}</button>)}</div><small>{FRAMEWORKS.find(([key])=>key===settings.framework)?.[1]}</small></div>
-          <button type="button" className="canvas-disclosure script-disclosure" aria-expanded={script} aria-controls="reference-script" onClick={()=>setScript(v=>!v)}><Plus size={16} className={script?'script-plus-open':''}/><strong>Naskah referensi</strong><small>{settings.reference_script?'Terisi':'Opsional'}</small><ChevronDown size={15} className={script?'rotated':''}/></button>
+          <button type="button" className="canvas-disclosure script-disclosure" aria-expanded={script} aria-controls="reference-script" onClick={()=>{setScript(v=>!v);if(mobile)setAdvanced(false)}}><Plus size={16} className={script?'script-plus-open':''}/><strong>Naskah referensi</strong><small>{settings.reference_script?'Terisi':'Opsional'}</small><ChevronDown size={15} className={script?'rotated':''}/></button>
           <div id="reference-script" hidden={!script}>
             <label className="field"><span className="sr-only">Naskah referensi (opsional)</span><textarea rows={4} maxLength={12000} disabled={working} value={settings.reference_script??''} placeholder="Tempel naskah referensi di sini" onChange={e=>set('reference_script',e.target.value)}/><small>Koreksi konservatif; improvisasi tetap dipertahankan.</small></label>
           </div>
@@ -138,7 +138,7 @@ function NewProject({health,onCreate,working}:{health:Health|null;onCreate:(file
         </section>
       </div>
       <section className="panel processing-panel">
-        <button type="button" className="canvas-disclosure processing-disclosure" aria-expanded={advanced} aria-controls="processing-fields" onClick={()=>setAdvanced(v=>!v)}><Settings2 size={19}/><span><strong>Pengaturan processing</strong><small>{ASR_MODELS.find(([m])=>m===values.model)?.[1]??values.model} · Unmirror {values.unmirror?'ON':'OFF'} · {values.normalize_audio?'Audio normalized':'Original audio'}</small></span><ChevronDown size={17} className={advanced?'rotated':''}/></button>
+        <button type="button" className="canvas-disclosure processing-disclosure" aria-expanded={advanced} aria-controls="processing-fields" onClick={()=>{setAdvanced(v=>!v);if(mobile)setScript(false)}}><Settings2 size={19}/><span><strong>Pengaturan processing</strong><small>{ASR_MODELS.find(([m])=>m===values.model)?.[1]??values.model} · Unmirror {values.unmirror?'ON':'OFF'} · {values.normalize_audio?'Audio normalized':'Original audio'}</small></span><ChevronDown size={17} className={advanced?'rotated':''}/></button>
         <div id="processing-fields" className="canvas-advanced" hidden={!advanced}>
           <div className="compact-toggles"><Toggle label="Unmirror" description="Balik rekaman kamera depan" value={values.unmirror} onChange={v=>set('unmirror',v)} disabled={working}/><Toggle label="Audio normalization" value={values.normalize_audio} onChange={v=>set('normalize_audio',v)} disabled={working}/></div>
           <div><ThemedSelect label="Whisper model" value={values.model} disabled={working} options={ASR_MODELS.map(([m,label])=>[m,label+(health?.models.includes(m)?' · tersedia':' · belum diunduh')])} onChange={v=>set('model',v)}/><label className="field">Kosakata khusus (opsional)<textarea maxLength={300} rows={2} disabled={working} placeholder="Nama brand, nama produk, istilah Inggris dipisahkan koma" value={values.vocabulary} onChange={e=>set('vocabulary',e.target.value)}/><small>Membantu model mengenali istilah; bukan naskah yang dipaksakan.</small></label></div>
@@ -431,18 +431,28 @@ function App(){
   const activeWord=currentCue&&renderConfig.caption_mode==='word'?activeWordIndex(currentCue,currentTime):-1
   const stages=[{label:'Preprocessing',icon:Scissors},{label:'Transkripsi',icon:AudioLines},{label:'Review',icon:Captions},{label:'Rendering',icon:Film}]
   const stageIndex=p?(['prepare','transcribe','review','render','done'].indexOf(p.stage)):0
-  const mobileDesign=mobile&&!!p?.has_preview&&tab==='design'&&!historyOpen&&!deletingActive
+  const mobileFocus=mobile&&!!p&&!historyOpen
+  const mobilePreview=mobileFocus&&!!p?.has_preview&&!deletingActive
+  const mobileDesign=mobilePreview&&tab==='design'
+  const [previewInfo,setPreviewInfo]=useState(false)
+  useEffect(()=>setPreviewInfo(false),[selected,tab,historyOpen])
+  const exitFocus=()=>{
+    if(studioPending){notify('info','Tunggu penyimpanan Design Studio.');return}
+    if((dirty||configDirty||colorDirty||profileChoice)&&!window.confirm('Perubahan belum disimpan. Kembali ke Project History? Draft tetap ada selama project ini dipilih.'))return
+    videoRef.current?.pause();setHistoryOpen(true);void refresh();void refreshStorage()
+  }
   const positionTarget=positionTargets[canvasMode]?.[targetIndex]??positionTargets[canvasMode]?.[0]
   useEffect(()=>{setMoveMode(false);setTargetIndex(0)},[canvasMode,selected,mobileDesign])
-  return <div className={'app workspace-shell sidebar-free '+(p?'project-workspace ':'new-workspace ')+(mobileDesign?' mobile-design ':'')+(dragging?' mobile-dragging':'')} style={mobileDesign?{'--mobile-preview-height':previewHeight+'dvh'} as React.CSSProperties:undefined}>
+  return <div className={'app workspace-shell sidebar-free '+(p?'project-workspace ':'new-workspace ')+(mobile?' mobile-shell ':'')+(mobileFocus?' mobile-focus ':'')+(mobilePreview?' mobile-design ':'')+(mobile&&historyOpen?' mobile-history ':'')+(mobile&&!p&&!historyOpen?' mobile-create ':'')+(dragging?' mobile-dragging':'')} style={mobilePreview?{'--mobile-preview-height':previewHeight+'dvh'} as React.CSSProperties:undefined}>
     <main className="main">
+      {mobileFocus&&p&&<header className="focus-header"><button type="button" className="icon-btn focus-back" aria-label="Kembali ke Project History" title="Project History" disabled={working||deleting||dragging} onClick={exitFocus}><ArrowLeft size={21}/></button><div className="focus-title"><strong>{p.settings.product}</strong><small>{p.settings.framework}</small></div><Badge p={p}/></header>}
       <nav className="studio-navigation" aria-label="Project navigation">
         <div className="nav-brand"><div className="brand-mark"><Clapperboard size={19}/></div><strong>Affiliate Auto Studio</strong></div>
         <div className="nav-links"><button className={!historyOpen&&!p?'selected':''} disabled={working} onClick={()=>choose(null)} aria-label="Project baru"><Plus size={17}/><span>New Project</span></button><button className={historyOpen?'selected':''} disabled={working} onClick={()=>{setHistoryOpen(v=>!v);void refresh();void refreshStorage()}} aria-label="Project History"><History size={17}/><span>Project History</span></button></div>
         <StorageButton data={storageData} onClick={()=>setStorageOpen(true)}/>
         <AppearanceToolbar value={appearance} onChange={setAppearance}/>
       </nav>
-      <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.4'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
+      <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.4.1'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
       <StorageModal open={storageOpen} data={storageData} onSave={saveStoragePolicy} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryOpen(true);setStorageOpen(false)}}/>
       {historyOpen&&<ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={pinProject} pinning={storageMutating} busy={busy} working={working||deleting} statusLabels={statusLabels}/>}
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
@@ -454,7 +464,7 @@ function App(){
         <div className="delete-actions"><button className="secondary" autoFocus disabled={deleting} onClick={()=>setDeleteOpen(false)}>Batal</button><button className="delete-confirm" disabled={deleting||working||!deleteTarget||busy(deleteTarget)} onClick={()=>void deleteProject()}>{deleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {deleting?'Menghapus…':'Hapus permanen'}</button></div>
       </dialog>
       <div className="workspace-content" hidden={historyOpen}>
-      {!p?<NewProject health={health} onCreate={create} working={working}/>:<>
+      {!p?<NewProject health={health} onCreate={create} working={working} mobile={mobile}/>:<>
         <div className="steps">{stages.map(({label,icon:Icon},i)=><div key={label} className={'step '+(stageIndex>=i?'current':'')+(stageIndex>i?' complete':'')}><div className="step-icon">{stageIndex>i?<Check size={15}/>:<Icon size={17}/>}</div><span>{label}</span>{i!==3&&<div className="step-line"/>}</div>)}</div>
         {isBusy&&<section className="panel progress-card"><div className="progress-head"><div className="working-icon"><LoaderCircle className="spin" size={25}/></div><div><h2>{p.message}</h2><p>Proses berlangsung di laptop. Biarkan server tetap berjalan.</p></div><strong>{p.progress}%</strong></div><div className="progress-track"><div style={{width:p.progress+'%'}}/></div></section>}
         {p.error&&<div className="notice danger"><AlertTriangle size={19}/><div><strong>Proses mengalami kendala</strong><p>{p.message}</p>{['prepare','transcribe'].includes(p.stage)&&!p.cues.length&&<button className="secondary" disabled={working} onClick={()=>action(()=>api('/projects/'+p.id+'/retry',{method:'POST'}))}><RotateCcw size={15}/> Coba lagi</button>}</div></div>}
@@ -462,10 +472,11 @@ function App(){
           <div className="preview-column">
             <section className="panel preview-panel">
               <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':p.settings.content_mode==='sharing'?'Subtitle real-time · treatment lengkap saat render':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" disabled={dragging} aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={dragging||!coverPicture||p.settings.content_mode==='sharing'} onClick={showCover} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
-              {mobileDesign&&<div className="mobile-preview-tools">
+              {mobilePreview&&<div className="mobile-preview-tools">
                 <label className="mobile-resize"><span>Preview</span><input aria-label="Preview height" type="range" min={22} max={55} value={previewHeight} disabled={dragging} onChange={e=>setPreviewHeight(+e.target.value)}/></label>
-                {positionTarget&&<button type="button" aria-pressed={moveMode} className={'secondary mobile-move '+(moveMode?'selected':'')} disabled={dragging||(!positionTarget.ready&&!moveMode)} onClick={()=>{if(!moveMode)videoRef.current?.pause();setMoveMode(v=>!v)}}>{moveMode?'Done':'Move text'}</button>}
-                {moveMode&&positionTargets[canvasMode].length>1&&<select aria-label="Drag target" value={Math.min(targetIndex,positionTargets[canvasMode].length-1)} disabled={dragging} onChange={e=>setTargetIndex(+e.target.value)}>{positionTargets[canvasMode].map((t,i)=><option key={i} value={i}>{t.label}</option>)}</select>}
+                {mobileDesign&&positionTarget&&<button type="button" aria-pressed={moveMode} className={'secondary mobile-move '+(moveMode?'selected':'')} disabled={dragging||(!positionTarget.ready&&!moveMode)} onClick={()=>{if(!moveMode){videoRef.current?.pause();setPreviewInfo(false)}setMoveMode(v=>!v)}}>{moveMode?'Done':'Move text'}</button>}
+                {mobileDesign&&moveMode&&positionTargets[canvasMode].length>1&&<select aria-label="Drag target" value={Math.min(targetIndex,positionTargets[canvasMode].length-1)} disabled={dragging} onChange={e=>setTargetIndex(+e.target.value)}>{positionTargets[canvasMode].map((t,i)=><option key={i} value={i}>{t.label}</option>)}</select>}
+                <button type="button" className="secondary preview-info-trigger" disabled={dragging||moveMode} aria-expanded={previewInfo} aria-controls="preview-information" onClick={()=>setPreviewInfo(v=>!v)}>Info <ChevronDown size={12} className={previewInfo?'rotated':''}/></button>
               </div>}
               <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(activeOutput?.id??'preview')} ref={videoRef} controls playsInline preload="metadata" onPlay={()=>setVideoPlaying(true)} onPause={()=>setVideoPlaying(false)} onEnded={()=>setVideoPlaying(false)} onEmptied={()=>setVideoPlaying(false)} style={{filter:activeOutput?'none':colorPreview}} src={activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview'} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}}} onTimeUpdate={e=>{if(!activeOutput){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview()}}/>
                 {!activeOutput&&!dirty&&!configDirty&&readyOverlay&&<SubtitleOverlay key={p.id} ass={readyOverlay.ass} videoRef={videoRef}/>}
@@ -477,6 +488,7 @@ function App(){
               {!activeOutput&&(dirty||configDirty)&&<small>Simpan perubahan untuk melihat kembali style render tersimpan.</small>}
               {canvasMode==='video'&&!activeOutput&&hookPreview&&<button className="secondary full" onClick={()=>{videoRef.current?.pause();stopHookPreview()}}><RotateCcw size={15}/> Kembali ke video penuh</button>}
               {canvasMode==='video'&&activeOutput&&<button className="secondary full" onClick={()=>setActiveOutput(null)}><RotateCcw size={15}/> Kembali ke preview</button>}
+              <div id="preview-information" className="preview-information" hidden={mobilePreview&&!previewInfo}>
               {p.settings.content_mode!=='sharing'&&canvasMode==='video'&&!activeOutput&&<div className="color-preview-label"><Palette size={13}/><span>{colorLocked?'Warm · prepared lama':COLOR_LABELS[draftColor]+(colorDirty?' · preview belum diterapkan':' · preview')}</span></div>}
               <div className="preview-meta"><span>{time(activeOutput?.duration??p.duration??0)}</span><span>1080 × 1920 · 30 FPS</span></div>
               {canvasMode==='video'&&!activeOutput&&p.cut_summary&&<div className="cut-summary">
@@ -487,6 +499,7 @@ function App(){
                     no_safe_gaps:'Tidak ada jeda yang memenuhi kriteria aman.',safety_limit:'Batas keamanan analisis. Semua jeda dipertahankan.',
                     analysis_unavailable:'Deteksi ucapan tidak tersedia. Semua jeda dipertahankan.'} as Record<string,string>)[p.cut_summary.outcome]??'Semua jeda dipertahankan.'}</small>}
               </div>}
+              </div>
             </section>
           </div>
           <div className="editor-column">

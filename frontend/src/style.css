@@ -810,3 +810,98 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
 @media (max-height:460px) and (pointer:coarse){
  .mobile-design .canvas-area{height:clamp(85px,var(--mobile-preview-height,36dvh),40dvh)}
 }
+
+/* v0.5.4.1 — mobile workspace; desktop retains its existing layout. */
+.preview-information{display:contents}
+.preview-information[hidden]{display:none!important}
+@media (max-width:650px), (max-width:950px) and (pointer:coarse) and (max-height:600px){
+ .app.mobile-shell{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;overflow:hidden;z-index:5;display:block}
+ .mobile-shell .main{height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(7px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left));box-sizing:border-box}
+ .mobile-focus .main>.studio-navigation,.mobile-focus .main>.topbar{display:none}
+ .focus-header{display:flex;align-items:center;gap:8px;min-width:0;flex:none;padding:2px 4px 5px;border-bottom:1px solid var(--line)}
+ .focus-back{width:38px;height:36px;border:1px solid var(--line);background:var(--panel)}
+ .focus-title{flex:1;min-width:0;display:grid;gap:1px}
+ .focus-title strong,.focus-title small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .focus-title strong{font-size:14px}.focus-title small{font-size:10px}
+ .focus-header>.status{font-size:10px;max-width:42%;white-space:normal}
+ .mobile-focus .workspace-content:not([hidden]){display:flex;flex:1 1 0;flex-direction:column;gap:5px;min-height:0;overflow:auto}
+ .mobile-design .workspace-content:not([hidden]){overflow:hidden}
+ .mobile-design .progress-card{display:block;padding:5px 8px}
+ .mobile-design .progress-head h2{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .mobile-design .progress-head>div:nth-child(2){min-width:0}
+ .mobile-design .working-icon svg{width:17px;height:17px}
+ .mobile-design .workspace-content>.notice{max-height:90px;overflow:auto;padding:5px 8px}
+ .mobile-design .editor-grid{flex:1 1 0;min-height:0;gap:5px;align-items:stretch}
+ .mobile-design .preview-column{flex:none;min-width:0}
+ .mobile-design .preview-panel{position:relative}
+ .mobile-design .canvas-area{height:clamp(88px,var(--mobile-preview-height,36dvh),min(55dvh,calc(100dvh - 285px)));max-height:none}
+ .mobile-design .preview-panel>small{font-size:10px;max-height:32px;overflow:auto}
+ .mobile-design .preview-panel>.secondary.full{padding:4px 6px;min-height:28px;font-size:11px}
+ .mobile-design .preview-information:not([hidden]){display:flex;flex-direction:column;gap:4px;position:absolute;bottom:5px;left:5px;right:5px;z-index:11;border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:7px;max-height:105px;overflow:auto}
+ .mobile-design .preview-information .preview-meta,.mobile-design .preview-information .cut-summary,.mobile-design .preview-information .color-preview-label{display:flex;font-size:10px}
+ .mobile-design .preview-information .cut-summary{flex-direction:column}
+ .mobile-design .preview-info-trigger{gap:3px;flex:none}
+ .mobile-design .workspace-pane:not([hidden]){min-height:0;overflow:auto;gap:9px}
+ .mobile-design .workspace-pane>.panel{flex-shrink:0}
+ .mobile-design .workspace-pane .section-heading{margin-bottom:7px}
+ .mobile-design .workspace-pane .cue-content textarea,.mobile-design .workspace-pane input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]){font-size:16px}
+ .mobile-design .workspace-footer{position:static;flex-wrap:wrap;gap:4px;padding:4px 6px}
+ .mobile-design .workspace-footer .footer-status{flex:1 0 100%}
+ .mobile-design .workspace-footer .footer-status strong{white-space:normal}
+ .mobile-design .workspace-footer button{flex:1 1 auto;min-height:34px}
+ .mobile-design.mobile-dragging .focus-header{pointer-events:none}
+ .mobile-shell:not(.mobile-focus) .studio-navigation{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;padding:0 0 5px}
+ .mobile-shell:not(.mobile-focus) .nav-brand{grid-column:1;grid-row:1;min-width:0;gap:5px}
+ .mobile-shell:not(.mobile-focus) .nav-brand strong{font-size:11px;white-space:normal;line-height:1.15}
+ .mobile-shell:not(.mobile-focus) .nav-brand .brand-mark{width:29px;height:29px;flex:none}
+ .mobile-shell:not(.mobile-focus) .nav-links{grid-row:2;grid-column:1/-1;margin:0}
+ .mobile-shell:not(.mobile-focus) .nav-links button{flex:1;padding:6px 8px;min-height:34px}
+ .mobile-shell:not(.mobile-focus) .storage-trigger{grid-row:1;grid-column:2;padding:6px;min-width:32px}
+ .mobile-shell:not(.mobile-focus) .storage-trigger>span{display:none}
+ .mobile-shell:not(.mobile-focus) .studio-navigation>.appearance-toolbar{grid-row:1;grid-column:3;justify-self:end}
+ .mobile-shell:not(.mobile-focus) .topbar{position:relative;top:auto;padding:0;gap:6px;z-index:auto}
+ .mobile-shell:not(.mobile-focus) .topbar .eyebrow,.mobile-shell:not(.mobile-focus) .topbar-title p{display:none}
+ .mobile-shell:not(.mobile-focus) .topbar h1{font-size:17px}
+ .mobile-create .new-canvas-form{flex:1 1 0;min-height:0;overflow:hidden;gap:5px}
+ .mobile-create .new-project-scroll{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:1px 2px 5px;gap:7px}
+ .mobile-create .create-canvas{gap:7px}
+ .mobile-create .create-canvas>.panel,.mobile-create .processing-panel{padding:10px}
+ .mobile-create .source-panel .drop-zone{min-height:100px}
+ .mobile-create .source-panel .source-select{padding:8px;gap:3px}
+ .mobile-create .source-panel .upload-icon{width:33px;height:33px;margin:0}
+ .mobile-create .create-canvas .section-heading{margin-bottom:6px}
+ .mobile-create .brief-panel .field{margin:6px 0;gap:4px}
+ .mobile-create .brief-panel textarea{min-height:54px}
+ .mobile-create .canvas-footer{position:static;flex:none;flex-wrap:nowrap;box-shadow:none;padding:5px 2px}
+ .mobile-create .canvas-footer .canvas-submit{width:auto;min-height:40px;flex:1}
+ .mobile-create .canvas-footer .footer-status{flex:0 1 auto}
+ .mobile-create .canvas-footer .footer-status small{display:none}
+ .mobile-history .history-page{flex:1 1 0;min-height:0;overflow:hidden;gap:5px}
+ .mobile-history .history-tools{flex:none;gap:5px}
+ .mobile-history .history-filters{width:auto;flex:1;gap:6px;justify-content:space-between;flex-wrap:nowrap}
+ .mobile-history .history-filters button{font-size:11px;flex:0 1 auto;padding:6px 2px;white-space:nowrap}
+ .mobile-history .history-search:has(input){flex-basis:100%}
+ .mobile-history .history-search input{flex:1;max-width:none;font-size:16px}
+ .mobile-history .history-table{flex:1 1 0;overflow-y:auto;overflow-x:hidden;min-height:0;overscroll-behavior:contain}
+ .mobile-history .history-table-head{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:5px 12px;padding:6px 9px;border-bottom:1px solid var(--line)}
+ .mobile-history .history-table-head>span:last-child{display:none}
+ .mobile-history .history-sort{font-size:12px}
+ .mobile-history .history-row{grid-template-columns:20px minmax(0,1.2fr) minmax(45px,.65fr) minmax(62px,auto);gap:5px 7px;padding:7px 9px}
+ .mobile-history .history-number{grid-column:1;grid-row:1}
+ .mobile-history .history-project{grid-column:2/4;grid-row:1}
+ .mobile-history .history-actions{grid-column:4;grid-row:1}
+ .mobile-history .history-row>.status{grid-column:2;grid-row:2}
+ .mobile-history .history-size{grid-column:3;grid-row:2}
+ .mobile-history .history-expiry{grid-column:4;grid-row:2;text-align:right;white-space:normal}
+}
+@media (max-width:950px) and (pointer:coarse) and (max-height:600px) and (orientation:landscape){
+ .mobile-design .editor-grid{display:grid;grid-template-columns:minmax(115px,.7fr) minmax(0,1.3fr);align-items:stretch}
+ .mobile-design .preview-column{height:100%;min-height:0;overflow:hidden}
+ .mobile-design .preview-panel{height:100%;overflow:hidden}
+ .mobile-design .canvas-area{flex:1;min-height:0;height:auto;max-height:var(--mobile-preview-height,36dvh)}
+ .mobile-design .workspace-footer{flex-wrap:nowrap}
+ .mobile-design .workspace-footer .footer-status{flex:1 1 0}
+ .mobile-design .workspace-footer button{flex:0 1 auto}
+ .mobile-shell:not(.mobile-focus) .studio-navigation{display:flex;flex-wrap:nowrap}
+ .mobile-shell:not(.mobile-focus) .nav-links{flex:1}
+}
