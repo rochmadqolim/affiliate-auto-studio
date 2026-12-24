@@ -24,20 +24,20 @@ type SharingProfile='natural_dynamic'|'cinematic_editorial'|'dynamic_pop'
 type ContentMode='affiliate'|'sharing'
 const SHARING_PROFILES:Record<SharingProfile,{label:string;detail:string}>={natural_dynamic:{label:'Natural Dynamic',detail:'Ringan · ritme natural'},cinematic_editorial:{label:'Cinematic Editorial',detail:'Editorial · tone hangat'},dynamic_pop:{label:'Dynamic Pop',detail:'Ekspresif · warna hidup'}}
 type Settings=RenderConfig & {content_mode?:ContentMode;sharing_title?:string;sharing_profile?:SharingProfile;product:string;problem:string;framework:string;unmirror:boolean;cut_mode?:CutMode|null;remove_silence:boolean;silence_db:number;silence_min:number;normalize_audio:boolean;warm_grade:boolean;color_treatment?:ColorTreatment;model:string;vocabulary:string;reference_script?:string;hook_text?:string;subtitle_visual?:Record<string,unknown>|null}
-type Word={start:number;end:number;text:string}
+type Word={start:number;end:number;text:string;probability?:number}
 type Cue={start:number;end:number;text:string;words?:Word[]}
 type HookCandidate={cue_index:number;start:number;end:number;text:string;added_seconds:number;action:'cold_copy'|'already_opening'}
 type OpeningHook={selected:HookCandidate|null;recommended:HookCandidate|null;eligible_indices:number[]}
 type Output={sharing_profile?:SharingProfile;id:string;folder:string;video_filename?:string;cover_filename?:string;created_at:string;revision:number;has_cover?:boolean;cover_error?:string|null;duration?:number;smart_color?:SmartColor;opening_hook?:{action:string;added_seconds:number}}
 type TranscriptBackup={id:string;created_at:string;revision:number;model:string}
 type Project={smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
-type Health={ffmpeg:boolean;models:string[];music:string[];output_dir:string;version:string}
+type Health={ffmpeg:boolean;models:string[];music:string[];output_dir:string;version:string;default_model?:string}
 const BASE:RenderConfig={style:'Cinematic Editorial',caption_mode:'word',motion:true,auto_zoom:true,music:null,music_volume:10,noise_reduction:false}
 const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,cut_mode:'natural',remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:false,color_treatment:'natural',model:'small-id',vocabulary:'',reference_script:'',hook_text:''}
 const ASR_MODELS=[
   ['tiny','Tiny · ringan'],['base','Base'],['small','Small'],
   ['small-id','Small ID · Bahasa Indonesia'],['medium','Medium · lebih berat'],
-  ['large-v3-turbo','Large V3 Turbo · lebih berat']
+  ['large-v3-turbo','Large V3 Turbo · lebih berat'],['large-v3','Large V3 · berat']
 ]
 const STYLES=['Cinematic Editorial','Dynamic UGC','Minimalist']
 type ProfileId='clean'|'dynamic'|'cinematic'
@@ -89,6 +89,51 @@ function RenderOptions({value,onChange,health,disabled=false,afterProcessing=fal
 function SharingProfilePicker({value,onChange,disabled=false}:{value:SharingProfile;onChange:(v:SharingProfile)=>void;disabled?:boolean}){
  return <div className="sharing-profiles" role="group" aria-label="Sharing editing profile">{(Object.keys(SHARING_PROFILES) as SharingProfile[]).map(id=><button type="button" key={id} aria-pressed={value===id} className={'canvas-choice sharing-choice '+(value===id?'selected':'')} disabled={disabled} onClick={()=>onChange(id)}><strong>{SHARING_PROFILES[id].label}</strong><small>{SHARING_PROFILES[id].detail}</small></button>)}</div>
 }
+type MemoryState={enabled:boolean;entries:{source:string;target:string;projects:number;active:boolean}[]}
+function LearningMemory({approvedRevision}:{approvedRevision:number|null}){
+  const [open,setOpen]=useState(false)
+  const [data,setData]=useState<MemoryState|null>(null)
+  const [pending,setPending]=useState(false)
+  const [error,setError]=useState('')
+  const [query,setQuery]=useState('')
+  const [newTerm,setNewTerm]=useState('')
+  useEffect(()=>{if(!open)return;let live=true;setError('');api<MemoryState>('/transcription-memory').then(v=>{if(live)setData(v)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[open,approvedRevision])
+  async function change(path:string,body:unknown,method='POST'){
+    setPending(true);setError('')
+    try{setData(await api<MemoryState>(path,{...payload(body),method}))}catch(e){setError((e as Error).message)}finally{setPending(false)}
+  }
+  const entries=(data?.entries??[]).filter(v=>(v.source+' '+v.target).toLowerCase().includes(query.toLowerCase()))
+  return <section className="panel asr-panel"><details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary><div className="asr-heading"><Sparkles size={20}/><div><h2>Transcription Memory</h2><p>Kosakata dipelajari dari subtitle yang kamu approve</p></div></div><ChevronDown size={17}/></summary>
+    <div className="asr-body">
+      {error&&<small role="alert">{error}</small>}
+      {data?<><Toggle label="Adaptive learning" value={data.enabled} disabled={pending} onChange={v=>void change('/transcription-memory',{enabled:v},'PUT')}/>
+        <small>{data.entries.filter(x=>x.active).length} kosakata aktif · {data.entries.filter(x=>!x.active).length} kandidat. Aktif setelah koreksi serupa pada minimal dua project. Hanya petunjuk model, bukan penggantian paksa.</small>
+        <div className="find-row"><input aria-label="Tambah kosakata" placeholder="Tambah kosakata" maxLength={48} value={newTerm} onChange={e=>setNewTerm(e.target.value)}/><button type="button" className="secondary" disabled={pending||newTerm.trim().length<2} onClick={()=>{void change('/transcription-memory/add',{term:newTerm});setNewTerm('')}}><Plus size={15}/> Tambah</button></div>
+        {data.entries.length>0&&<><label className="field">Cari kosakata<input placeholder="Nama atau kata" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+          {entries.slice(0,50).map(x=><div className="output-row" key={x.source+'|'+x.target}><div className="output-label"><strong>{x.source==="@manual"?x.target:x.source+" → "+x.target}</strong><small>{x.source==="@manual"?"Manual":x.projects+" project"} · {x.active?'Aktif':'Kandidat'}</small></div><button type="button" className="icon-btn" disabled={pending} title="Hapus dari learning memory" aria-label={'Hapus '+x.target} onClick={()=>void change('/transcription-memory/dismiss',{source:x.source,target:x.target})}><Trash2 size={16}/></button></div>)}
+          {entries.length>50&&<small>Tampil 50 pertama. Gunakan pencarian untuk lainnya.</small>}</>}
+      </>:<small>{error?'Gagal memuat memory. Tutup dan buka kembali.':'Memuat…'}</small>}
+    </div></details></section>
+}
+const wordNorm=(w:string)=>w.toLowerCase().replace(/[^\p{L}\p{N}_]/gu,'')
+function similarWord(a:string,b:string){
+  a=wordNorm(a);b=wordNorm(b)
+  if(a===b&&a.length>0)return true
+  if(Math.min(a.length,b.length)<3)return false
+  // conservative LCS approximation; server validates all timings when saved.
+  let row=Array(b.length+1).fill(0) as number[]
+  for(const c of a){let next=[0];for(let j=1;j<=b.length;j++)next.push(c===b[j-1]?row[j-1]+1:Math.max(row[j],next[j-1]));row=next}
+  return 2*row[b.length]/(a.length+b.length)>=.72
+}
+function editTimedCue(c:Cue,data:Partial<Cue>):Cue{
+  const next={...c,...data}
+  const old=c.text.trim().split(/\s+/),tokens=next.text.trim().split(/\s+/)
+  if(next.start===c.start&&next.end===c.end&&c.words?.length===tokens.length&&old.length===tokens.length&&old.every((t,i)=>similarWord(t,tokens[i]))){
+    next.words=c.words.map((w,i)=>({...w,text:tokens[i],probability:wordNorm(w.text)===wordNorm(tokens[i])?w.probability:undefined}))
+  }else next.words=[]
+  return next
+}
 function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreate:(file:File,s:Settings)=>void;working:boolean;mobile:boolean}){
   const [settings,setSettings]=useState<Settings>(DEFAULT)
   const [mode,setMode]=useState<ContentMode>('affiliate')
@@ -102,7 +147,15 @@ function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreat
   const [script,setScript]=useState(false)
   const fileInput=useRef<HTMLInputElement>(null)
   const set=<K extends keyof Settings>(k:K,v:Settings[K])=>changeSettings(s=>({...s,[k]:v}))
-  useEffect(()=>{if(health?.models.length&&!health.models.includes(values.model))changeSettings(s=>({...s,model:health.models.includes('small-id')?'small-id':health.models.includes('base')?'base':health.models[0]}))},[health?.models.join(','),mode])
+  const modelInitialized=useRef(false)
+  useEffect(()=>{
+    if(!health?.models.length)return
+    const best=health.default_model&&health.models.includes(health.default_model)?health.default_model:health.models.includes('small-id')?'small-id':health.models[0]
+    if(!modelInitialized.current){
+      modelInitialized.current=true
+      setSettings(s=>({...s,model:best}));setSharingSettings(s=>({...s,model:best}))
+    }else if(!health.models.includes(values.model))changeSettings(s=>({...s,model:best}))
+  },[health?.models.join(','),health?.default_model,mode])
   const cutModes=[['off','Off','Pertahankan semua jeda.'],['natural','Natural','Potong jeda panjang, ritme tetap natural.'],['dynamic','Dynamic','Padatkan jeda lebih agresif.']] as const
   const canSubmit=!!file&&(isSharing||!!settings.product.trim()&&!!settings.problem.trim())&&!working&&health?.ffmpeg!==false
   return <form onSubmit={e=>{e.preventDefault();if(canSubmit&&file)onCreate(file,values)}} className="new-canvas-form">
@@ -367,10 +420,13 @@ function App(){
   const split=(i:number)=>{
     const c=draft[i],tokens=c.text.trim().split(/\s+/)
     if(tokens.length<2){notify('warning','Subtitle perlu minimal dua kata untuk split.');return}
-    const midpoint=Math.ceil(tokens.length/2),at=c.start+(c.end-c.start)*midpoint/tokens.length
-    edit([...draft.slice(0,i),{start:c.start,end:Math.round(at*1000)/1000,text:tokens.slice(0,midpoint).join(' ')},{start:Math.round(at*1000)/1000,end:c.end,text:tokens.slice(midpoint).join(' ')},...draft.slice(i+1)])
+    const midpoint=Math.ceil(tokens.length/2),aligned=c.words?.length===tokens.length
+    const at=aligned?c.words![midpoint].start:c.start+(c.end-c.start)*midpoint/tokens.length
+    if(at<=c.start||at>=c.end){notify('warning','Timing split tidak valid.');return}
+    const boundary=Math.round(at*1000)/1000
+    edit([...draft.slice(0,i),{start:c.start,end:boundary,text:tokens.slice(0,midpoint).join(' '),words:aligned?c.words!.slice(0,midpoint):[]},{start:boundary,end:c.end,text:tokens.slice(midpoint).join(' '),words:aligned?c.words!.slice(midpoint):[]},...draft.slice(i+1)])
   }
-  const merge=(i:number)=>{if(i<draft.length-1)edit([...draft.slice(0,i),{start:draft[i].start,end:draft[i+1].end,text:draft[i].text+' '+draft[i+1].text},...draft.slice(i+2)])}
+  const merge=(i:number)=>{if(i<draft.length-1){const a=draft[i],b=draft[i+1];edit([...draft.slice(0,i),{start:a.start,end:b.end,text:a.text+' '+b.text,words:a.words?.length===a.text.trim().split(/\s+/).length&&b.words?.length===b.text.trim().split(/\s+/).length?[...a.words,...b.words]:[]},...draft.slice(i+2)])}}
   const save=()=>p&&action(()=>api<Project>('/projects/'+p.id+'/review',{...payload({revision,cues:draft.map(({start,end,text})=>({start,end,text}))}),method:'PUT'}),'Subtitle tersimpan.')
   const saveConfig=()=>p&&action(async()=>{const next=await api<Project>('/projects/'+p.id+'/render-config',{...payload(renderConfig),method:'PUT'});return next},'Editing settings tersimpan.')
   const applyProfile=()=>p&&profileChoice&&action(async()=>{
@@ -509,7 +565,7 @@ function App(){
             </nav>
             <div className="workspace-pane" hidden={tab!=='review'}>
             <section className="panel subtitle-panel">
-              <div className="section-heading slim"><div><h2>Subtitle review</h2><p>{draft.length} cue · {draft.filter(c=>c.words?.length).length} dengan word timestamps asli</p></div>{approved&&!dirty?<span className="status approved"><Check size={14}/> Approved</span>:<span className="status needs_review"><Pencil size={13}/> {dirty?'Unsaved':'Review'}</span>}</div>
+              <div className="section-heading slim"><div><h2>Subtitle review</h2><p>{draft.length} cue · {draft.filter(c=>c.words?.length).length} dengan word timestamps</p></div>{approved&&!dirty?<span className="status approved"><Check size={14}/> Approved</span>:<span className="status needs_review"><Pencil size={13}/> {dirty?'Unsaved':'Review'}</span>}</div>
               {p.settings.content_mode!=='sharing'&&p.opening_hook&&draft.length>0&&<div className="opening-hook">
                 <div className="hook-title"><Clapperboard size={18}/><div><strong>Smart Opening Hook</strong><small>{chosenHook?'Hook terpilih · '+(chosenHook.action==='already_opening'?'Sudah di awal, tanpa duplikasi':'Cold Copy'):'Tanpa opening hook'}</small></div>{chosenHook&&<button className="text-btn" disabled={hookDisabled} onClick={()=>chooseHook(null)}>Nonaktifkan</button>}</div>
                 {chosenHook&&<div className="hook-choice selected"><div className="hook-line"><small>Cue {chosenHook.cue_index+1} · {time(chosenHook.start)} – {time(chosenHook.end)}</small><strong>{chosenHook.added_seconds>0?'+'+chosenHook.added_seconds.toFixed(2)+' detik':'Durasi tetap'}</strong></div><p>{chosenHook.text}</p><button className="secondary" disabled={hookDisabled} onClick={()=>previewHook(chosenHook)}><Play size={14}/> Preview hook</button></div>}
@@ -523,13 +579,13 @@ function App(){
                 {p.has_reviewed_srt&&<a className="secondary" href={'/api/projects/'+p.id+'/subtitles/reviewed'}><Download size={15}/> Reviewed</a>}
                 <input ref={importRef} type="file" accept=".srt" hidden onChange={async e=>{const file=e.target.files?.[0];if(file){const content=await file.text();await action(()=>api('/projects/'+p.id+'/import-srt',payload({revision,text:content})),'SRT diimpor.');e.target.value=''}}}/>
               </div>
-              {showFind&&<div className="find-row"><input placeholder="Cari kata" value={find} onChange={e=>setFind(e.target.value)}/><input placeholder="Ganti dengan" value={replacement} onChange={e=>setReplacement(e.target.value)}/><button className="secondary" disabled={!find||isBusy||working||configDirty} onClick={()=>edit(draft.map(c=>c.text.includes(find)?{...c,text:c.text.split(find).join(replacement),words:[]}:c))}>Replace all</button></div>}
+              {showFind&&<div className="find-row"><input placeholder="Cari kata" value={find} onChange={e=>setFind(e.target.value)}/><input placeholder="Ganti dengan" value={replacement} onChange={e=>setReplacement(e.target.value)}/><button className="secondary" disabled={!find||isBusy||working||configDirty} onClick={()=>edit(draft.map(c=>c.text.includes(find)?editTimedCue(c,{text:c.text.split(find).join(replacement)}):c))}>Replace all</button></div>}
               <div className="cue-list">
                 {draft.length===0&&<div className="empty-state"><Captions size={33}/><strong>{isBusy?'Menyiapkan subtitle…':'Belum ada subtitle'}</strong><p>{isBusy?'Subtitle muncul setelah transkripsi.':'Impor SRT atau tambah cue jika diperlukan.'}</p></div>}
-                {draft.map((cue,i)=><div className={'cue '+(currentCue===cue?'playing ':'')+(!dirty&&chosenHook?.cue_index===i?'hook-marked':'')} key={i}><button className="cue-play" title="Seek ke cue" onClick={()=>seek(cue.start)}><Play size={14}/><span>{i+1}</span></button><div className="cue-content"><div className="timing"><label>Start <input aria-label={'Start cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.start} onChange={e=>cueEdit(i,{start:Number(e.target.value)})}/></label><span>→</span><label>End <input aria-label={'End cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.end} onChange={e=>cueEdit(i,{end:Number(e.target.value)})}/></label><small>{cue.words?.length?'Word aligned':'Estimated timing'}</small></div><textarea aria-label={'Text cue '+(i+1)} disabled={isBusy||working||configDirty} value={cue.text} rows={2} onChange={e=>cueEdit(i,{text:e.target.value})}/></div><div className="cue-tools">{eligibleHooks.has(i)&&<button className={'icon-btn hook-mark '+(!dirty&&chosenHook?.cue_index===i?'active':'')} aria-label={'Tandai cue '+(i+1)+' sebagai hook'} title={chosenHook?.cue_index===i?'Hook terpilih':'Tandai sebagai opening hook'} aria-pressed={!dirty&&chosenHook?.cue_index===i} disabled={hookDisabled} onClick={()=>chooseHook(i)}><Clapperboard size={16}/></button>}<button className="icon-btn" title="Split subtitle" disabled={isBusy||working||configDirty} onClick={()=>split(i)}><Scissors size={16}/></button><button className="icon-btn" title="Merge dengan cue berikutnya" disabled={isBusy||working||configDirty||i===draft.length-1} onClick={()=>merge(i)}><Merge size={16}/></button><button className="icon-btn" title="Hapus cue" disabled={isBusy||working||configDirty} onClick={()=>edit(draft.filter((_,j)=>i!==j))}><X size={16}/></button></div></div>)}
+                {draft.map((cue,i)=><div className={'cue '+(currentCue===cue?'playing ':'')+(!dirty&&chosenHook?.cue_index===i?'hook-marked':'')} key={i}><button className="cue-play" title="Seek ke cue" onClick={()=>seek(cue.start)}><Play size={14}/><span>{i+1}</span></button><div className="cue-content"><div className="timing"><label>Start <input aria-label={'Start cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.start} onChange={e=>cueEdit(i,{start:Number(e.target.value)})}/></label><span>→</span><label>End <input aria-label={'End cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.end} onChange={e=>cueEdit(i,{end:Number(e.target.value)})}/></label><small>{cue.words?.length?'Word aligned':'Estimated timing'}</small>{cue.words?.some(w=>(w.probability??1)<.55)&&<small className="notice" title={cue.words.filter(w=>(w.probability??1)<.55).map(w=>w.text).join(', ')}><AlertTriangle size={13}/> Periksa: {cue.words.filter(w=>(w.probability??1)<.55).map(w=>w.text).join(', ')}</small>}</div><textarea aria-label={'Text cue '+(i+1)} disabled={isBusy||working||configDirty} value={cue.text} rows={2} onChange={e=>cueEdit(i,{text:e.target.value})}/></div><div className="cue-tools"><button className="icon-btn" title="Transkripsi ulang cue" aria-label={'Transkripsi ulang cue '+(i+1)} disabled={dirty||isBusy||working||configDirty} onClick={()=>{if(!window.confirm('Transkripsi ulang cue ini? Cue lain tetap dipertahankan.'))return;setActiveOutput(null);void action(()=>api('/projects/'+p.id+'/retranscribe-segment',payload({revision,cue_index:i,model:asrModel})))}}><RefreshCw size={16}/></button>{eligibleHooks.has(i)&&<button className={'icon-btn hook-mark '+(!dirty&&chosenHook?.cue_index===i?'active':'')} aria-label={'Tandai cue '+(i+1)+' sebagai hook'} title={chosenHook?.cue_index===i?'Hook terpilih':'Tandai sebagai opening hook'} aria-pressed={!dirty&&chosenHook?.cue_index===i} disabled={hookDisabled} onClick={()=>chooseHook(i)}><Clapperboard size={16}/></button>}<button className="icon-btn" title="Split subtitle" disabled={isBusy||working||configDirty} onClick={()=>split(i)}><Scissors size={16}/></button><button className="icon-btn" title="Merge dengan cue berikutnya" disabled={isBusy||working||configDirty||i===draft.length-1} onClick={()=>merge(i)}><Merge size={16}/></button><button className="icon-btn" title="Hapus cue" disabled={isBusy||working||configDirty} onClick={()=>edit(draft.filter((_,j)=>i!==j))}><X size={16}/></button></div></div>)}
                 <button className="text-btn add-cue" disabled={isBusy||working||configDirty} onClick={()=>{const start=draft.at(-1)?.end??0,end=Math.min(p.duration??0,start+1.5);if(end<=start){notify('warning','Tidak ada ruang timestamp setelah cue terakhir.');return}edit([...draft,{start,end,text:'Subtitle baru'}])}}><Plus size={16}/> Tambah cue</button>
               </div>
-              <small>{dirty?'Simpan perubahan untuk membatalkan approval lama.':'Perubahan teks/timestamp memakai estimasi timing kata.'} · {p.subtitle_source==='imported'?'SRT impor':p.subtitle_source==='whisper'?'Whisper lokal':'Manual'}</small>
+              <small>{dirty?'Simpan perubahan untuk membatalkan approval lama.':'Koreksi ejaan mempertahankan timing jika valid; perubahan lain dapat memakai estimasi.'} · {p.subtitle_source==='imported'?'SRT impor':p.subtitle_source==='whisper'?'Whisper lokal':'Manual'}</small>
             </section>
             <section className="panel asr-panel">
               <details>
@@ -545,6 +601,7 @@ function App(){
               </details>
               {previousTranscript&&<a className="text-btn asr-backup" href={'/api/projects/'+p.id+'/transcript-backups/'+previousTranscript.id}><Download size={15}/> Download subtitle sebelumnya (rev {previousTranscript.revision} · {previousTranscript.model})</a>}
             </section>
+            <LearningMemory approvedRevision={p.approved_revision}/>
             </div>
             <div className="workspace-pane" hidden={tab!=='editing'}>
             {p.settings.content_mode==='sharing'?<section className="panel">

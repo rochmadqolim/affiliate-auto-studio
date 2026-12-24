@@ -15,6 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, get_preview
 from engine import resources
+from engine.transcription_intelligence import integrate_span
+from backend import transcription_memory as memory
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
@@ -134,6 +136,21 @@ class Retranscribe(BaseModel):
     vocabulary: str=Field(default="",max_length=300)
     reference_script: str=Field(default="",max_length=12000)
 
+class SegmentRetranscribe(BaseModel):
+    revision: int=Field(ge=0)
+    cue_index: int=Field(ge=0)
+    model: ModelName|None=None
+
+class LearningPreference(BaseModel):
+    enabled: bool
+
+class ManualVocabulary(BaseModel):
+    term: str=Field(min_length=2,max_length=48)
+
+class MemoryEntry(BaseModel):
+    source: str=Field(min_length=1,max_length=48)
+    target: str=Field(min_length=1,max_length=48)
+
 class ImportSRT(BaseModel):
     revision: int=Field(ge=0)
     text: str=Field(min_length=1,max_length=2000000)
@@ -161,6 +178,7 @@ def connect():
 
 def init():
     with LOCK,connect() as con:
+        memory.init(con)
         con.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, updated TEXT NOT NULL, body TEXT NOT NULL)")
         for pid,raw in con.execute("SELECT id,body FROM projects").fetchall():
             data=json.loads(raw)
@@ -195,6 +213,7 @@ def folder(pid:str)->Path:
 def public(p:dict)->dict:
     # A prepared file is usable even when transcription fails.
     d=copy.deepcopy(p)
+    d.pop("learning_baseline",None)
     d.pop("publishing",None)  # dedicated API; avoid polling caption drafts
     d["has_preview"]=(folder(p["id"])/"prepared.mp4").is_file()
     # Read the stored preprocessing summary only; do not modify existing projects.
@@ -260,30 +279,43 @@ def save_review_files(p, original=False):
     write_json(f/"reviewed.json",p["cues"])
     (f/"reviewed.srt").write_text(srt_text(p["cues"]),encoding="utf-8")
 
-def hotwords_for(settings):
-    # Product label and user-specified terms only; never insert a guessed script.
-    return ", ".join(x.strip() for x in
-                     (settings.get("sharing_title","") if sharing.is_sharing(settings) else settings.get("product",""),settings.get("vocabulary",""))
-                     if x and x.strip())[:420]
+def recommended_model():
+    with LOCK,connect() as con:
+        preferred=memory.preferred(con)
+    # Keep Small-ID until the user's measured benchmark selects a different model.
+    for name in dict.fromkeys([preferred,DEFAULT_MODEL,"base","small","medium","large-v3-turbo","large-v3","tiny"]):
+        if name not in MODELS_CATALOG or not model_ready(MODELS,name):continue
+        try:resources.guard(name)
+        except RuntimeError:continue
+        return name
+    return DEFAULT_MODEL
 
-def transcribe_prepared(pid,prepared,total,settings,base,span):
+def hotwords_for(settings):
+    context=", ".join(x.strip() for x in
+                     (settings.get("sharing_title","") if sharing.is_sharing(settings) else settings.get("product",""),
+                      settings.get("vocabulary",""))
+                     if x and x.strip())
+    with LOCK,connect() as con:
+        learned=memory.terms(con,context)
+    # User context always takes precedence, bounded to avoid prompt overflow.
+    return ", ".join([context,*learned]).strip(", ")[:420]
+
+def transcribe_prepared(pid,prepared,total,settings,base,span,start=None,end=None):
     if not model_ready(MODELS,settings["model"]):raise RuntimeError(f"Model {settings['model']} belum tersedia. Jalankan download-model.bat {settings['model']} atau pilih model tersedia.")
     with measured("transcription",pid):
         raw=transcribe(prepared,model_path(MODELS,settings["model"]),progress(pid,base,span),
-                       hotwords=hotwords_for(settings))
+                       hotwords=hotwords_for(settings),start=start,end=end)
     LOG.info("transcription project=%s model=%s cues=%s",pid,settings["model"],len(raw))
     clipped=[]
     for c in raw:
-        if c["start"]>=total:
-            continue
-        c["end"]=min(total,c["end"])
+        if c["start"]>=total or (start is not None and c["start"]<start-.001):continue
+        c["end"]=min(total,c["end"],end if end is not None else total)
         if c["end"]>c["start"]:
             clipped.append(c)
     from engine.script_guide import guide
-    script=settings.get("reference_script", "")
+    script=settings.get("reference_script","")
     if script.strip():
-        f=folder(pid)
-        write_json(f/"raw_whisper.json",clipped)
+        if start is None:write_json(folder(pid)/"raw_whisper.json",clipped)
         clipped=guide(clipped,script)
     return validate(clipped,total,clipped)
 
@@ -313,7 +345,7 @@ def process_job(pid):
             except Exception:LOG.warning("Lightweight preview unavailable; using master",exc_info=True)
         with LOCK:
             p=get(pid)
-            p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="whisper",
+            p.update(cues=cues,learning_baseline=copy.deepcopy(cues),revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="whisper",
                      status="needs_review",stage="review",progress=100,message="Review subtitle sebelum render",error=None)
             save_review_files(p,original=True)
             STORAGE.check(pid=pid)
@@ -359,7 +391,7 @@ def retranscribe_job(pid,settings,previous_status,previous_stage):
             STORAGE.check(2*MiB,pid)
             backup_transcript(p)
             p["settings"].update(model=settings["model"],vocabulary=settings.get("vocabulary",""),reference_script=settings.get("reference_script",""))
-            p.update(cues=cues,duration=total,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,
+            p.update(cues=cues,learning_baseline=copy.deepcopy(cues),duration=total,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,
                      subtitle_source="whisper",status="needs_review",stage="review",progress=100,
                      message="Transkripsi ulang selesai. Review dan approve versi baru.",error=None)
             save_review_files(p,original=True)
@@ -467,12 +499,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.5.6 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.6.0 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.5.6",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.6.0",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -486,7 +518,7 @@ class StorageGuard:
         headers=dict(scope.get("headers",[]))
         multipart=method=="POST" and b"multipart/form-data" in headers.get(b"content-type",b"").lower()
         upload=path=="/api/projects" and method=="POST"
-        job=method=="POST" and path.endswith(("/render","/retry","/retranscribe")) and pid
+        job=method=="POST" and path.endswith(("/render","/retry","/retranscribe","/retranscribe-segment")) and pid
         # Bound all media writes (including optional font installs and regenerable
         # visual assets) without interfering with quota settings or cleanup.
         auxiliary=method in {"POST","PUT"} and (path in {"/api/fonts","/api/thumbnail-studio/fonts","/api/smart/templates"} or bool(pid and ("/smart/" in path or path.endswith(("/cover-preview","/subtitle-preview","/smart"))))) or (method=="GET" and path.endswith("/smart/frames") and pid)
@@ -585,7 +617,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.5.6","resource":resources.report(),"default_model":DEFAULT_MODEL}
+            "output_dir":str(OUTPUT),"version":"0.6.0","resource":resources.report(),"default_model":recommended_model()}
 
 @app.get("/api/projects")
 def list_projects():
@@ -598,6 +630,7 @@ def create_project(config:str=Form(...),video:UploadFile=File(...)):
         value=json.loads(config)
         if not isinstance(value,dict): raise ValueError("Konfigurasi harus berupa objek.")
         mode=value.get("content_mode","affiliate")
+        if "model" not in value:value["model"]=recommended_model()
         if mode=="sharing":
             s=SharingSettings.model_validate(value)
             # Ignore sales fields supplied by legacy clients. No required topic,
@@ -812,7 +845,7 @@ def import_srt(pid:str,body:ImportSRT):
             raise HTTPException(422,str(exc))
         if not cues:
             raise HTTPException(422,"SRT kosong.")
-        p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="imported",
+        p.update(cues=cues,learning_baseline=[],revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="imported",
                  status="needs_review",stage="review",error=None,progress=100,message="SRT diimpor. Approval diperlukan.")
         save_review_files(p,original=True); put(p)
         return public(p)
@@ -837,7 +870,15 @@ def approve(pid:str,body:Approval):
         if not p["cues"] or not p["duration"] or not (folder(pid)/"prepared.mp4").is_file():
             raise HTTPException(409,"Tidak ada subtitle untuk disetujui.")
         p.update(approved_revision=p["revision"],status="approved",stage="review",message="Subtitle disetujui.",error=None)
-        return public(put(p))
+        # Commit approved text first, then learn once per project. Memory failure is
+        # non-fatal and must not invalidate manual subtitle approval.
+        put(p)
+        if p.get("subtitle_source")=="whisper" and p.get("learning_baseline"):
+            try:
+                with connect() as con:
+                    memory.learn(con,pid,p["learning_baseline"],p["cues"])
+            except Exception:LOG.exception("Adaptive transcription memory failed project=%s",pid)
+        return public(p)
 
 @app.put("/api/projects/{pid}/render-config")
 def render_config(pid:str,body:RenderConfig):
@@ -920,6 +961,72 @@ def start_retranscribe(pid:str,body:Retranscribe):
         put(p)
         EXEC.submit(retranscribe_job,pid,settings,previous_status,previous_stage)
         return public(p)
+
+def segment_retranscribe_job(pid,settings,revision,index,previous_status,previous_stage):
+    try:
+        p=get(pid)
+        selected=p["cues"][index]; a,b=selected["start"],selected["end"]
+        update(pid,status="processing",stage="transcribe",progress=0,error=None,message="Transkripsi ulang cue")
+        replacement=transcribe_prepared(pid,folder(pid)/"prepared.mp4",p["duration"],settings,0,100,a,b)
+        updated=integrate_span(p["cues"],replacement,a,b,p["duration"])
+        with LOCK:
+            p=get(pid); ensure_revision(p,revision)
+            STORAGE.check(2*MiB,pid)
+            backup_transcript(p)
+            # Keep other cues verbatim. Forget only the original learning baseline
+            # within this replaced span, without counting machine edits as corrections.
+            baseline=[c for c in p.get("learning_baseline",[]) if c["end"]<=a or c["start"]>=b]
+            if p.get("subtitle_source")=="whisper":
+                baseline=sorted(baseline+replacement,key=lambda c:c["start"])
+            p.update(cues=updated,learning_baseline=baseline,revision=p["revision"]+1,
+                     approved_revision=None,opening_hook_choice=None,status="needs_review",stage="review",
+                     progress=100,message="Cue ditranskripsi ulang. Review hasil sebelum approve.",error=None)
+            save_review_files(p);put(p)
+    except Exception as exc:
+        LOG.exception("Partial transcription failed project=%s",pid)
+        update(pid,status=previous_status,stage=previous_stage,progress=100,
+               message="Transkripsi cue gagal: "+str(exc)[:1900],error=str(exc)[:4000])
+    finally:STORAGE.release(pid)
+
+@app.post("/api/projects/{pid}/retranscribe-segment",status_code=202)
+def start_segment_retranscribe(pid:str,body:SegmentRetranscribe):
+    with LOCK:
+        p=get(pid); ensure_idle(p);ensure_revision(p,body.revision)
+        if not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file() or body.cue_index>=len(p["cues"]):
+            raise HTTPException(409,"Cue atau video belum tersedia.")
+        settings=copy.deepcopy(p["settings"])
+        settings["model"]=body.model or settings.get("model",DEFAULT_MODEL)
+        if not model_ready(MODELS,settings["model"]):
+            raise HTTPException(400,"Model belum tersedia. Unduh model terlebih dahulu.")
+        STORAGE.admit(pid,32*MiB)
+        status,stage=p["status"],p["stage"]
+        p.update(status="queued",stage="transcribe",progress=0,message="Cue dalam antrean",error=None)
+        put(p)
+        EXEC.submit(segment_retranscribe_job,pid,settings,body.revision,body.cue_index,status,stage)
+        return public(p)
+
+@app.get("/api/transcription-memory")
+def get_transcription_memory():
+    with LOCK,connect() as con:return memory.state(con)
+
+@app.put("/api/transcription-memory")
+def set_transcription_memory(body:LearningPreference):
+    with LOCK,connect() as con:
+        memory.set_enabled(con,body.enabled)
+        return memory.state(con)
+
+@app.post("/api/transcription-memory/add")
+def add_transcription_vocabulary(body:ManualVocabulary):
+    with LOCK,connect() as con:
+        try:memory.add_term(con,body.term)
+        except ValueError as exc:raise HTTPException(422,str(exc))
+        return memory.state(con)
+
+@app.post("/api/transcription-memory/dismiss")
+def dismiss_transcription_memory(body:MemoryEntry):
+    with LOCK,connect() as con:
+        memory.dismiss(con,body.source,body.target)
+        return memory.state(con)
 
 @app.get("/api/projects/{pid}/transcript-backups/{bid}")
 def transcript_backup(pid:str,bid:str):

@@ -12,7 +12,7 @@ def main():
         from .subtitles import _transcribe_local
         result=_transcribe_local(Path(request["video"]),Path(request["model"]),
                                  lambda p,m:emit("progress",value=p,message=m),
-                                 hotwords=request.get("hotwords",""))
+                                 hotwords=request.get("hotwords",""),start=request.get("start"),end=request.get("end"),recover=request.get("recover",True))
     elif request["task"]=="vad":
         from .smart_cut import _detect_speech_local
         result=_detect_speech_local(Path(request["video"]),float(request["duration"]))

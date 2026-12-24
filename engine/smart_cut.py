@@ -118,8 +118,8 @@ def _detect_speech_local(path: Path, total: float) -> list[tuple[float,float]]:
     # than the video; don't trim based on incomplete audio.
     if abs(len(samples)/16000-total) > .30:
         raise ValueError("Audio/video timeline mismatch")
-    options=VadOptions(threshold=.35, min_speech_duration_ms=0,
-                       min_silence_duration_ms=200, speech_pad_ms=160)
+    options=VadOptions(threshold=.28, min_speech_duration_ms=0,
+                       min_silence_duration_ms=200, speech_pad_ms=220)
     result=get_speech_timestamps(samples, vad_options=options, sampling_rate=16000)
     return [(x["start"]/16000,x["end"]/16000) for x in result]
 

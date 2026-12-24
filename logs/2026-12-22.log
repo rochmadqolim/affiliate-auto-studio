@@ -47,3 +47,7 @@
 2026-12-22 17:51:21 [INFO] stage=subtitle_overlay project=ad7b8b98abd44f628aa0adab25294732 job=89e93def352a45e68b87d4360647b863 elapsed_ms=108.6 backend_cpu_ms=109.4 backend_rss_mib=109.7
 2026-12-22 17:59:25 [INFO] stage=subtitle_overlay project=ad7b8b98abd44f628aa0adab25294732 job=84e7d751209f4f0bbb68ecb825477051 event=start
 2026-12-22 17:59:25 [INFO] stage=subtitle_overlay project=ad7b8b98abd44f628aa0adab25294732 job=84e7d751209f4f0bbb68ecb825477051 elapsed_ms=84.1 backend_cpu_ms=125.0 backend_rss_mib=118.7
+2026-12-22 18:12:40 [INFO] stage=subtitle_overlay project=ad7b8b98abd44f628aa0adab25294732 job=38ba64b6ee23452caea11275e2e05a9f event=start
+2026-12-22 18:12:40 [INFO] stage=subtitle_overlay project=ad7b8b98abd44f628aa0adab25294732 job=38ba64b6ee23452caea11275e2e05a9f elapsed_ms=76.2 backend_cpu_ms=31.2 backend_rss_mib=130.8
+2026-12-22 22:51:56 [INFO] system event=shutdown
+2026-12-22 22:56:44 [INFO] system event=start version=0.5.6 logical_cpus=12

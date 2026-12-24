@@ -13,7 +13,7 @@ ENCODERS = ("auto", "cpu", "qsv")
 # Conservative starting points, not measured minimum hardware guarantees.
 MIN_AVAILABLE_MIB = {"prepare":512,"render":768,"preview":768,"thumbnail":512,
                      "tiny":600,"base":750,"small-id":1250,"small":1450,
-                     "medium":2600,"large-v3-turbo":3500}
+                     "medium":2600,"large-v3-turbo":3500,"large-v3":5200}
 
 def memory_bytes():
     """Return (total, physically available); never use installed RAM as free RAM."""

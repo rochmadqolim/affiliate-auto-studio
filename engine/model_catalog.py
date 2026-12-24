@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Literal
 
-ModelName = Literal["tiny","base","small","small-id","medium","large-v3-turbo"]
+ModelName = Literal["tiny","base","small","small-id","medium","large-v3-turbo","large-v3"]
 DEFAULT_MODEL = 'small-id'
 LIGHTWEIGHT_MODELS = ('small-id','base')
 MODELS_CATALOG = {
@@ -11,6 +11,7 @@ MODELS_CATALOG = {
     "small": ("Systran/faster-whisper-small",""),
     "small-id": ("maleo-ai/whisper-small-id","ct2-int8"),
     "medium": ("Systran/faster-whisper-medium",""),
+    "large-v3": ("Systran/faster-whisper-large-v3",""),
     "large-v3-turbo": ("dropbox-dash/faster-whisper-large-v3-turbo",""),
 }
 

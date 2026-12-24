@@ -2,6 +2,8 @@
 from __future__ import annotations
 import json, math, re, os, subprocess
 from pathlib import Path
+from .transcription_intelligence import preserve_words, clean_words, segment_words, normalize_word, uncovered_speech
+from bisect import bisect_left
 
 def stamp(seconds: float) -> str:
     ms = round(max(0,seconds)*1000)
@@ -36,9 +38,8 @@ def parse_srt(raw: str) -> list[dict]:
 def validate(cues: list[dict], total: float, previous: list[dict] | None = None) -> list[dict]:
     if len(cues)>10000:
         raise ValueError("Terlalu banyak cue.")
-    # Only trust actual word alignments retained from the existing review.
-    old = {(round(float(c["start"]),3),round(float(c["end"]),3),c["text"]):c.get("words",[])
-           for c in (previous or [])}
+    previous=previous or []
+    starts=[float(c["start"]) for c in previous]
     result, last = [], 0.
     for i,c in enumerate(cues,1):
         start,end = round(float(c["start"]),3),round(float(c["end"]),3)
@@ -50,21 +51,21 @@ def validate(cues: list[dict], total: float, previous: list[dict] | None = None)
         end = min(end,round(total,3))
         if end<=start:
             raise ValueError(f"Cue {i}: durasi tidak valid.")
-        words = old.get((start,end,text),[])
+        words = preserve_words(start,end,text,previous,starts)
         result.append({"start":start,"end":end,"text":text,"words":words})
         last=end
     return result
 
-def transcribe(video: Path, model_path: Path, progress, *, hotwords: str = "") -> list[dict]:
+def transcribe(video: Path, model_path: Path, progress, *, hotwords: str = "", start:float|None=None, end:float|None=None, recover:bool=True) -> list[dict]:
     if not (model_path/"model.bin").is_file():
         raise RuntimeError("Model Whisper belum tersedia. Jalankan download-model.bat saat online, lalu coba lagi.")
     from .resources import guard
     from .worker_client import run_worker
     name=(model_path.parent.name if model_path.name=="ct2-int8" else model_path.name).removeprefix("faster-whisper-")
     guard(name)
-    return run_worker({"task":"transcribe","video":str(video.resolve()),"model":str(model_path.resolve()),"hotwords":hotwords},progress)
+    return run_worker({"task":"transcribe","video":str(video.resolve()),"model":str(model_path.resolve()),"hotwords":hotwords,"start":start,"end":end,"recover":recover},progress)
 
-def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str = "") -> list[dict]:
+def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str = "", start:float|None=None, end:float|None=None, recover:bool=True) -> list[dict]:
     if not (model_path/"model.bin").exists():
         raise RuntimeError("Model Whisper belum tersedia. Jalankan download-model.bat saat online, lalu coba lagi.")
     from .resources import profile,process_options
@@ -75,49 +76,105 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
     # Decode audio with our known FFmpeg executable, avoiding PyAV API differences.
     import numpy as np
     from .video import binary
+    # Match the prepared video presentation timeline, including nonzero stream PTS.
+    # Decode whole main clip once; partial retry slices PCM using the same timeline.
     audio=subprocess.run([binary("ffmpeg"),"-hide_banner","-v","error","-nostdin","-i",str(video.resolve()),
-                          "-vn","-ac","1","-ar","16000","-f","f32le","pipe:1"],
+                          "-map","0:a:0","-vn","-af","aresample=async=1:first_pts=0:osr=16000",
+                          "-ac","1","-ar","16000","-f","f32le","pipe:1"],
                          capture_output=True,**process_options())
     if audio.returncode:
         raise RuntimeError("Ekstraksi audio gagal: "+audio.stderr.decode(errors="replace")[-1000:])
-    samples=np.frombuffer(audio.stdout,dtype=np.float32)
-    if not len(samples):
-        raise RuntimeError("Audio kosong setelah preprocessing.")
-    # Product names and optional user vocabulary bias decoding, not a forced
-    # transcript. Standard models explore more candidates (beam=5).
-    decoding={"beam_size":5}
-    if model_path.name=="ct2-int8" and model_path.parent.name=="faster-whisper-small-id":
-        # Publisher recommends greedy decoding for this fine-tuned variant.
-        # Bound tokens on short inputs and avoid repeated temperature fallback;
-        # a synthetic-audio test with beam=5 was prohibitively slow on CPU.
-        seconds=min(30,len(samples)/16000)
-        decoding={"beam_size":1,"temperature":0.0,
-                  "max_new_tokens":min(256,max(64,math.ceil(seconds*12)+24))}
-    segments, info=model.transcribe(samples,language="id",task="transcribe",word_timestamps=True,
-                                  vad_filter=False,condition_on_previous_text=False,
-                                  hotwords=hotwords.strip() or None,**decoding)
-    cues=[]
-    # Build readable groups from actual words: 6 words or 2.8 seconds.
-    for seg in segments:
-        words=[{"text":w.word.strip(),"start":round(max(0,w.start),3),"end":round(w.end,3)}
-               for w in (seg.words or []) if w.word.strip() and w.start is not None and w.end is not None and w.end>w.start]
-        group=[]
-        def flush():
-            if group:
-                start=max(group[0]["start"],cues[-1]["end"] if cues else 0)
-                end=max(start+.001,group[-1]["end"])
-                cues.append({"start":start,"end":end,"text":" ".join(w["text"] for w in group),"words":list(group)})
-                group.clear()
-        for word in words:
-            if group and (len(group)>=6 or word["end"]-group[0]["start"]>2.8):
-                flush()
-            group.append(word)
-        flush()
-        if not words and seg.text.strip():
-            start=max(seg.start,cues[-1]["end"] if cues else 0)
-            if seg.end>start:
-                cues.append({"start":round(start,3),"end":round(seg.end,3),"text":" ".join(seg.text.split()),"words":[]})
-        progress(min(.99,max(.04,seg.end/max(info.duration,.1))),"Transkripsi Bahasa Indonesia")
+    samples=np.frombuffer(audio.stdout,dtype="<f4")
+    if not len(samples) or not np.isfinite(samples).all():
+        raise RuntimeError("Audio kosong atau tidak valid setelah preprocessing.")
+    duration=len(samples)/16000
+    low=max(0.,float(start or 0)); high=min(duration,float(end) if end is not None else duration)
+    if high<=low:raise ValueError("Range audio kosong.")
+    # Gentle, ASR-only gain on quiet recording; no spectral deletion or final audio change.
+    # Use peak/RMS sample to avoid large allocations; preserve pauses and timing.
+    probe=samples[::16]
+    rms=float(np.sqrt(np.mean(probe*probe))); peak=float(np.max(np.abs(probe)))
+    gain=min(3.,.95/max(peak,.01),.06/max(rms,.006)) if .001<rms<.035 else 1.
+    if gain>1.05:samples=np.clip(samples*gain,-1,1)
+    small_id=model_path.name=="ct2-int8" and model_path.parent.name=="faster-whisper-small-id"
+    decoding={"beam_size":1,"temperature":0.0} if small_id else {"beam_size":5,"temperature":0.0}
+
+    def infer(a,b,retry=False):
+        # Use the prepared-audio coordinate system; no VAD removal/time compression.
+        pos=round(a*16000); stop=round(b*16000); offset=pos/16000
+        region=samples[pos:stop]
+        kwargs=dict(decoding)
+        if small_id:kwargs["max_new_tokens"]=min(256 if hotwords.strip() else 320,max(64,math.ceil(min(30,len(region)/16000)*14)+24))
+        if retry and not small_id:kwargs["beam_size"]=3
+        segments,info=model.transcribe(region,language="id",task="transcribe",word_timestamps=True,
+            vad_filter=False,condition_on_previous_text=False,
+            hotwords=hotwords.strip() or None,**kwargs)
+        cues=[]
+        for seg in segments:
+            raw=[]
+            for w in seg.words or []:
+                if w.word.strip() and w.start is not None and w.end is not None:
+                    raw.append({"text":normalize_word(w.word.strip()),"start":offset+w.start,
+                                "end":offset+w.end,"probability":getattr(w,"probability",None)})
+            words=clean_words(raw,b)
+            text=" ".join(normalize_word(t) for t in seg.text.split())
+            # If Whisper only partially aligned a segment, retain all recognized text
+            # rather than silently losing it. Such cues explicitly have estimated timing.
+            actual_text=" ".join(w["text"] for w in words)
+            sa=max(a,offset+seg.start,cues[-1]["end"] if cues else a)
+            sb=min(b,offset+seg.end)
+            if words and "".join(actual_text.split())=="".join(text.split()) and words[0]["start"]>=sa-.03:
+                groups=segment_words(words)
+                if cues and groups[0]["start"]<cues[-1]["end"]:
+                    groups=[]
+                if groups:cues.extend(groups)
+                elif text and sb>sa:cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":[]})
+            elif text and sb>sa:
+                cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":[]})
+            if not retry:
+                progress(min(.82,max(.04,.82*(offset+seg.end-a)/max(b-a,.1))),"Transkripsi Bahasa Indonesia")
+        return cues
+
+    if start is not None or end is not None:
+        # Give the recognizer acoustic context across cue boundaries, but never
+        # replace adjacent subtitle text. Select only actual words in the target.
+        padded=infer(max(0,low-.25),min(duration,high+.25))
+        cues=[]
+        for c in padded:
+            if c["start"]>=low and c["end"]<=high:
+                cues.append(c);continue
+            kept=[w for w in c.get("words",[]) if low<=(w["start"]+w["end"])/2<high]
+            for w in kept:
+                w["start"]=max(low,w["start"]);w["end"]=min(high,w["end"])
+            cleaned=clean_words(kept,high)
+            if cleaned:cues.extend(segment_words(cleaned))
+        if not cues:cues=infer(low,high)
+    else:cues=infer(low,high)
+    if recover:
+        progress(.83,"Memeriksa ucapan yang belum memiliki subtitle")
+        try:
+            from faster_whisper.vad import VadOptions,get_speech_timestamps
+            opts=VadOptions(threshold=.35,min_speech_duration_ms=180,min_silence_duration_ms=220,speech_pad_ms=100)
+            region=samples[round(low*16000):round(high*16000)]
+            speech=[(low+x["start"]/16000,low+x["end"]/16000) for x in
+                    get_speech_timestamps(region,vad_options=opts,sampling_rate=16000)]
+            gaps=uncovered_speech(speech,cues,high)
+            # Bound latency and hallucination risk: only independently detected,
+            # reasonably long speech islands; never overwrite recognized cues.
+            for a,b in gaps[:8]:
+                if b-a>20: b=a+20
+                recovered=infer(a,b,retry=True)
+                for c in recovered:
+                    if c["start"]>=a-.001 and c["end"]<=b+.001 and not any(c["start"]<x["end"] and c["end"]>x["start"] for x in cues):
+                        # Empty alignment or very low confidence stays for manual review,
+                        # not automatic gap insertion.
+                        probs=[w.get("probability",0) for w in c.get("words",[])]
+                        if probs and sum(probs)/len(probs)>=.55:cues.append(c)
+        except Exception:
+            # VAD recovery is auxiliary. Main transcription must survive optional VAD failure.
+            import logging
+            logging.getLogger("aas.transcription").warning("Speech-gap recovery unavailable",exc_info=True)
+    cues.sort(key=lambda c:c["start"])
     progress(1,"Transkripsi selesai")
     return cues
 
