@@ -1,3 +1,65 @@
+# Release history
+
+## v0.6.2 — Release & Backup Management
+- Release History dari CHANGELOG.md, offline, dengan indikator versi baru per browser.
+- Monitor kapasitas Application Backup melalui Storage Management.
+- Retensi dua backup Git terbaru setelah validasi update berhasil; lindungi rollback aktif, pinned dan migrasi.
+- Cleanup backup patch lama secara manual, dengan preview, konfirmasi dan validasi folder.
+
+## v0.6.1 — Open Source Git-based Update System
+- Update berbasis Git tag stable pada main; validasi fast-forward, kompatibilitas dan production assets.
+- Snapshot SQLite dan konfigurasi lokal; rollback source tanpa menimpa database hidup.
+- Pisahkan data runtime dan file privat dari tracking release; pertahankan riwayat Git lama.
+
+## v0.6.0 — Transcription Intelligence
+- Rekonsiliasi timestamp kata, gap recovery dan semantic segmentation berbasis aturan.
+- Confidence flags, transkripsi ulang sebagian cue, ASR memory dan benchmark opsional.
+
+## v0.5.6 — Lightweight Studio
+- Resource profile, memory guard, proses terisolasi, preview proxy dan opsi Intel QSV dengan fallback CPU.
+
+## v0.5.5 — Secure Access
+- Autentikasi wajib, dynamic passcode dan pengaturan jaringan lokal.
+
+## v0.5.4.1 — Mobile Workspace Refinement
+- Fokus editing mobile, layout New Project dan Project History tanpa page scroll panjang.
+
+## v0.5.4 — Mobile Design Studio
+- Fixed preview, panel scroll independen, drag posisi, center guides dan snapping.
+
+## v0.5.3 — Storage Management & Auto Cleanup
+- Retensi project, cache dan log; monitoring, hard limit, pin dan proteksi project aktif.
+
+## v0.5.2 — Structured Typography Thumbnail
+- Blok tipografi, preset cover, pengaturan spacing, posisi dan skala.
+
+## v0.5.1.1 — Subtitle Studio Refinement
+- Perbaikan opsi uppercase, active word box dan preview efek.
+
+## v0.5.1 — Unified Subtitle Studio
+- Preset subtitle, efek, download font, outline, text background dan auto-save.
+
+## v0.5.0 — Sharing Mode
+- Mode konten umum, profil visual, subtitle review dan impor SRT.
+
+## v0.4.4 — Canvas Workspace
+- Penyederhanaan input New Project dan layout workspace.
+
+## v0.3.4 — Smart Audio & Color
+- Smart audio, normalisasi dan color treatment.
+
+## v0.3.3 — Smart Visual Direction
+- Contextual zoom dan smart opening hook.
+
+## v0.3.2 — Smart Auto Cut
+- Mode pemotongan dan perlindungan ucapan.
+
+## v0.2.5 — Smart Thumbnail Designer
+- Pemilihan frame, template, OCR dan segmentasi opsional.
+
+## v0.2.3 — Realtime Subtitle Overlay
+- Preview subtitle pada video saat editing.
+
 # v0.2.1
 - Persisted subtitle visual revision + cache-bypassing regenerated actual preview in primary player.
 - 3 new subtitle presets, 7 compositional cover presets, legacy style fallback.

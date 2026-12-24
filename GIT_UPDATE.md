@@ -49,3 +49,35 @@ Optional: `update.bat --tag v0.6.2` for a specific newer stable tag. Updater rej
 ## Developer release process
 
 Use source-only commits. Build frontend in a development checkout when frontend changes (`npm ci`, `npm run build`); commit production dist index and referenced assets. For v0.6.1 frontend code is unchanged and prior dist verified/reused. Run regression tests, update backend/package version metadata and release.json, then tag a tested release. Keep schema_epoch unchanged only for compatible DB schema/data. Dependency/schema changes require a separately designed migration. Use immutable tags vX.Y.Z on main and only publish tested releases. GitHub Releases can reference the same tag. Never commit .env.aas, runtime, personal media, model weights, credentials, or backup. Do not use git add . for initial migration. Choose an appropriate LICENSE only with owner approval. Preserve all third-party notices/licenses; a future project license must not override dependencies, bundled fonts, or other third-party materials.
+
+
+## Release & Backup Management (v0.6.2)
+
+Release History membaca CHANGELOG.md melalui API lokal yang terautentikasi.
+Indikator versi baru disimpan di localStorage setiap browser.
+
+Application Backup di Storage Management mencakup seluruh patch_backups,
+termasuk folder yang belum dikenali. Cleanup legacy manual hanya menawarkan
+folder backup patch dengan nama dan records.json yang dikenali, status selesai,
+tanpa link/junction/hardlink, tanpa file asing dan tanpa update pending.
+Backup v0.6.0 dipertahankan selama transisi; backup migrasi Git selalu dilindungi.
+Tambahkan file kosong bernama .pinned pada folder backup yang ingin dipertahankan.
+Untuk melepas pin, hapus marker tersebut secara manual saat Studio berhenti.
+Folder yang tidak dikenali tidak dihapus.
+
+Updater v0.6.2 dan versi berikutnya mempertahankan dua backup Git terbaru yang
+dikenali, ditambah backup aktif/pinned/transition yang lebih lama. Cleanup
+berjalan di bawah lock setelah release berhasil divalidasi dan pending journal
+dihapus. Kegagalan cleanup hanya memberi peringatan, tidak membatalkan update.
+Ref Git backup dan history tidak dihapus. Backup rollback tanpa marker yang
+dibuat updater lama tidak diasumsikan aman untuk dihapus.
+
+Update pertama v0.6.1 -> v0.6.2 masih menjalankan script updater v0.6.1 yang
+sudah dimuat sebelum pergantian source. Retensi Git otomatis mulai pada update
+sukses berikutnya yang dijalankan oleh updater v0.6.2; instalasi v0.6.1 biasanya
+baru memiliki backup migrasi dan satu backup update yang dilindungi.
+Cleanup legacy manual tersedia segera setelah v0.6.2 dijalankan.
+
+Ukuran yang dilaporkan adalah byte logis snapshot, bukan jaminan byte fisik
+yang direklamasi pada semua filesystem. Jangan mengubah folder backup saat
+cleanup berjalan. Simpan salinan data penting terpisah.

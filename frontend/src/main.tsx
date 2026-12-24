@@ -11,6 +11,7 @@ import {SubtitleOverlay,type OverlayData} from './SubtitleOverlay'
 import {AppearanceToolbar,useAppearance} from './AppearanceToolbar'
 import {ToastProvider,useToast} from './Toast'
 import {SmartCaption} from './SmartCaption'
+import {ReleaseHistory} from './ReleaseHistory'
 import {StorageButton,StorageModal,ProjectHistory,storageApi,type StorageInfo,type Filter,type Meta,type Policy,applyMeta} from './StorageManagement'
 
 type RenderConfig={style:string;caption_mode:'word'|'phrase';motion:boolean;auto_zoom:boolean;music:string|null;music_volume:number;noise_reduction:boolean}
@@ -509,7 +510,7 @@ function App(){
         <StorageButton data={storageData} onClick={()=>setStorageOpen(true)}/>
         <AppearanceToolbar value={appearance} onChange={setAppearance}/>
       </nav>
-      <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'0.5.5'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
+      <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'—'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details><ReleaseHistory version={health?.version}/>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
       <StorageModal open={storageOpen} data={storageData} onSave={saveStoragePolicy} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryOpen(true);setStorageOpen(false)}}/>
       {historyOpen&&<ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={pinProject} pinning={storageMutating} busy={busy} working={working||deleting} statusLabels={statusLabels}/>}
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>

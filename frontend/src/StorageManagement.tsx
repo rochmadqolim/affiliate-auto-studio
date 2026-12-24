@@ -7,6 +7,8 @@ export type Meta={pinned:boolean;active:boolean;expires_at:number;state:string;b
 type Result={deleted:number;bytes:number;errors:string[];at:number}
 export type StorageInfo={policy:Policy;categories:Record<string,number>;total_bytes:number;percent:number|null;disk_total:number;disk_free:number;minimum_free:number;projects:Record<string,Meta>;counts:Record<Filter,number>;last_cleanup:Result|null;next_cleanup:number;grace_until:number}
 type Preview={_token:string}&Record<"projects"|"cache"|"logs"|"temp",{count:number;bytes:number}>
+type LegacyPreview={count:number;bytes:number;token:string;blocked:boolean}
+type LegacyResult={deleted:number;bytes:number;errors:string[]}
 type CleanupKind="projects"|"cache"|"logs"|"temp"
 export const bytes=(n:number)=>n>=1024**3?(n/1024**3).toFixed(2)+' GB':n>=1024**2?(n/1024**2).toFixed(1)+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B'
 export const date=(n:number)=>n?new Date(n*1000).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}):'—'
@@ -16,11 +18,11 @@ export async function storageApi<T>(path:string,method='GET',body?:unknown):Prom
 }
 const groups=[
  {name:'Project Data',icon:Folder,keys:['projects','outputs']},
- {name:'System Data',icon:HardDrive,keys:['application','database','models','fonts','backups']},
+ {name:'System Data',icon:HardDrive,keys:['application','database','models','fonts','application_backups','backups']},
  {name:'Cache & Logs',icon:Archive,keys:['cache','logs']},
 ]
-const labels:Record<string,string>={projects:'Project files',outputs:'Rendered output',application:'Application & Runtime',database:'Database & config',models:'AI Models',fonts:'Fonts & Presets',backups:'Backups',cache:'Cache',logs:'Logs',temp:'Temporary files'}
-const colors:Record<string,string>={projects:'#637cf5',outputs:'#1aa7aa',application:'#9274d9',database:'#8a99ac',models:'#e6a63c',fonts:'#dc83b2',backups:'#a5b861',cache:'#e47d50',logs:'#5595c6'}
+const labels:Record<string,string>={projects:'Project files',outputs:'Rendered output',application:'Application & Runtime',database:'Database & config',models:'AI Models',fonts:'Fonts & Presets',application_backups:'Application Backup',backups:'Other backups',cache:'Cache',logs:'Logs',temp:'Temporary files'}
+const colors:Record<string,string>={projects:'#637cf5',outputs:'#1aa7aa',application:'#9274d9',database:'#8a99ac',models:'#e6a63c',fonts:'#dc83b2',application_backups:'#a5b861',backups:'#7b915a',cache:'#e47d50',logs:'#5595c6'}
 const filters:Record<Filter,string>={all:'Total projects',pinned:'Pinned',soon:'Expiring soon',expired:'Expired'}
 export function StorageButton({data,onClick}:{data:StorageInfo|null;onClick:()=>void}){
  const p=data?.percent;return <button className={'storage-trigger '+(p!=null&&p>=90?'storage-critical':p!=null&&p>=80?'storage-warning':'')} onClick={onClick} aria-label="Storage Management"><HardDrive size={17}/><span>Storage <strong>{p==null?(data?bytes(data.total_bytes):'—'):p+'%'}</strong></span>{p!=null&&<span className="storage-mini"><i style={{width:Math.min(100,p)+'%'}}/></span>}</button>
@@ -29,17 +31,20 @@ export function StorageModal({open,data,refresh,onClose,onFilter,onSave}:{open:b
  const ref=useRef<HTMLDialogElement>(null)
  const [tab,setTab]=useState('Overview'),[expanded,setExpanded]=useState<string[]>([]),[preview,setPreview]=useState<Preview|null>(null),[chosen,setChosen]=useState<CleanupKind[]>(['projects','cache','logs','temp']),[error,setError]=useState(''),[pending,setPending]=useState(false),[result,setResult]=useState<Result|null>(null)
  const [confirm,setConfirm]=useState(false)
+ const [legacy,setLegacy]=useState<LegacyPreview|null>(null),[legacyConfirm,setLegacyConfirm]=useState(false),[legacyResult,setLegacyResult]=useState<LegacyResult|null>(null)
  const [limit,setLimit]=useState('');const [closing,setClosing]=useState(false);const restoreFocus=useRef<HTMLElement|null>(null)
- useEffect(()=>{const d=ref.current;if(open&&!d?.open){restoreFocus.current=document.activeElement as HTMLElement;setClosing(false);d?.showModal();setTab('Overview');setExpanded([]);setError('');setConfirm(false);void refresh()}else if(!open&&d?.open){setClosing(true);const t=setTimeout(()=>{d.close();setClosing(false);restoreFocus.current?.focus()},200);return()=>clearTimeout(t)}},[open])
+ useEffect(()=>{const d=ref.current;if(open&&!d?.open){restoreFocus.current=document.activeElement as HTMLElement;setClosing(false);d?.showModal();setTab('Overview');setExpanded([]);setError('');setConfirm(false);setLegacyConfirm(false);setLegacyResult(null);void refresh()}else if(!open&&d?.open){setClosing(true);const t=setTimeout(()=>{d.close();setClosing(false);restoreFocus.current?.focus()},200);return()=>clearTimeout(t)}},[open])
  useEffect(()=>{setLimit(data?.policy.limit_bytes?String(data.policy.limit_bytes/1024**3):'0')},[data?.policy.limit_bytes])
  async function loadPreview(){setError('');try{setPreview(await storageApi<Preview>('/storage/cleanup'))}catch(e){setError(String(e))}}
- useEffect(()=>{if(open&&tab==='Cleanup'){setConfirm(false);void loadPreview()}},[tab,open])
+ async function loadLegacy(){setLegacy(null);setLegacyConfirm(false);try{setLegacy(await storageApi<LegacyPreview>('/storage/legacy-backups'))}catch(e){setError(String(e))}}
+ useEffect(()=>{if(open&&tab==='Cleanup'){setConfirm(false);void loadPreview();void loadLegacy()}},[tab,open])
+ async function cleanLegacy(){if(!legacy||legacy.blocked)return;setPending(true);setLegacyConfirm(false);setError('');try{setLegacyResult(await storageApi<LegacyResult>('/storage/legacy-backups','POST',{confirm:true,token:legacy.token}));await refresh()}catch(e){setError(String(e))}finally{await loadLegacy();setPending(false)}}
  async function save(p:Partial<Policy>){if(!data)return;setPending(true);setError('');try{await onSave(p)}catch(e){setError(String(e))}finally{setPending(false)}}
  async function clean(){setPending(true);setConfirm(false);setError('');try{setResult(await storageApi<Result>('/storage/cleanup','POST',{categories:chosen,confirm:true,token:preview?._token}));await refresh();await loadPreview()}catch(e){await loadPreview();setError(String(e))}finally{setPending(false)}}
  const selectedBytes=chosen.reduce((n,k)=>n+(preview?.[k]?.bytes??0),0)
  return <dialog ref={ref} className={"storage-dialog"+(closing?" closing":"")} aria-labelledby="storage-title" onCancel={e=>{e.preventDefault();if(!pending)onClose()}} onClick={e=>{if(e.target===ref.current&&!pending)onClose()}}>
   <div className="storage-modal-body"><header className="storage-modal-header"><div><h2 id="storage-title"><HardDrive size={21}/> Storage Management</h2><p>Monitor penyimpanan dan retensi project.</p></div><button aria-label="Tutup Storage Management" className="icon-btn" disabled={pending} onClick={onClose}><X size={22}/></button></header>
-  <div className="storage-tabs" role="tablist">{['Overview','Retention','Cleanup'].map(t=><button role="tab" aria-selected={tab===t} className={tab===t?'selected':''} key={t} onClick={()=>setTab(t)}>{t}</button>)}</div>
+  <div className="storage-tabs" role="tablist">{['Overview','Retention','Cleanup'].map(t=><button role="tab" aria-selected={tab===t} className={tab===t?'selected':''} key={t} disabled={pending} onClick={()=>setTab(t)}>{t}</button>)}</div>
   <div className="storage-modal-content">
   {error&&<div role="alert" className="notice danger">{error}</div>}
   {!data?<p>Memuat storage… <button className="secondary" onClick={()=>void refresh()}>Refresh</button></p>:tab==='Overview'?<>
@@ -55,15 +60,22 @@ export function StorageModal({open,data,refresh,onClose,onFilter,onSave}:{open:b
     <div className="storage-policy-row"><ToggleSwitch label="Automatic cleanup" description="Startup, setiap jam, dan saat hampir penuh." value={data.policy.enabled} disabled={pending} onChange={v=>void save({enabled:v})}/></div>
     {([['completed_days','Completed projects','Hari'],['unfinished_days','Inactive projects','Hari'],['log_days','Daily logs','Hari'],['cache_hours','Thumbnail cache','Jam']] as const).map(([k,l,u])=><div className="storage-policy-row" key={k}><span><strong>{l}</strong><small>{u}</small></span><ThemedSelect label={l} hideLabel value={String(data.policy[k])} disabled={pending} onChange={v=>void save({[k]:Number(v)})} options={[...new Set([1,3,7,14,24,30,60,90,180,365,data.policy[k]])].sort((a,b)=>a-b).map(n=>[String(n),String(n)])}/></div>)}
     <div className="storage-policy-row"><span><strong>Hard storage limit</strong><small>0 = tanpa batas kuota Studio; ruang disk tetap dijaga.</small></span><div className="storage-limit"><input aria-label="Storage limit GB" type="number" min="0" max="1024" step=".1" value={limit} onChange={e=>setLimit(e.target.value)}/><span>GB</span><button className="secondary" disabled={pending||!limit||!Number.isFinite(Number(limit))||Number(limit)<0||Number(limit)>1024} onClick={()=>void save({limit_bytes:Math.round(Number(limit)*1024**3)})}>Save</button></div></div>
-    <div className="notice">Pinned dan project aktif tidak dihapus otomatis. File aplikasi, model AI, font, preset dan backup dilindungi. Output dari project expired ikut dihapus. Temp preprocessing dibersihkan setelah selesai atau setelah 24 jam jika tidak aktif.</div>
+    <div className="notice">Pinned dan project aktif tidak dihapus otomatis. File aplikasi, model AI, font, preset dan backup dilindungi dari cleanup project. Output dari project expired ikut dihapus. Temp preprocessing dibersihkan setelah selesai atau setelah 24 jam jika tidak aktif.</div>
+    <div className="storage-policy-row"><span><strong>Git backup retention</strong><small>Setelah update berhasil; rollback aktif, pinned, dan backup migrasi tetap dilindungi.</small></span><strong>2 terbaru</strong></div>
     {Date.now()/1000<data.grace_until&&<p className="storage-muted">Masa perlindungan awal project hingga {date(data.grace_until)}.</p>}
   </>:<>
     <div className="storage-usage"><small>Reclaimable storage (selected)</small><h3>{bytes(selectedBytes)}</h3><p>Hanya data yang memenuhi retensi dan tidak terlindungi.</p></div>
     {(['projects','cache','logs','temp'] as CleanupKind[]).map(k=><label className="storage-policy-row" key={k}><span><strong>{k==='projects'?'Expired projects + outputs':labels[k]}</strong><small>{preview?.[k]?.count??0} item · {bytes(preview?.[k]?.bytes??0)}</small></span><input type="checkbox" checked={chosen.includes(k)} disabled={pending} onChange={e=>setChosen(old=>e.target.checked?[...old,k]:old.filter(x=>x!==k))}/></label>)}
-    {confirm?<div className="notice danger"><div><strong>Hapus data terpilih secara permanen?</strong><p>Project expired beserta output tidak dapat dipulihkan melalui rollback aplikasi.</p><div className="storage-confirm"><button className="secondary" onClick={()=>setConfirm(false)}>Batal</button><button className="delete-confirm" onClick={()=>void clean()}>Hapus permanen</button></div></div></div>:<button className="primary full" disabled={pending||!chosen.some(k=>(preview?.[k]?.count??0)>0)} onClick={()=>setConfirm(true)}><Trash2 size={16}/> Clean selected</button>}
+    {confirm?<div className="notice danger"><div><strong>Hapus data terpilih secara permanen?</strong><p>Project expired beserta output tidak dapat dipulihkan melalui rollback aplikasi.</p><div className="storage-confirm"><button className="secondary" onClick={()=>setConfirm(false)}>Batal</button><button className="delete-confirm" onClick={()=>void clean()}>Hapus permanen</button></div></div></div>:<button className="primary full" disabled={pending||!chosen.some(k=>(preview?.[k]?.count??0)>0)} onClick={()=>{setLegacyConfirm(false);setConfirm(true)}}><Trash2 size={16}/> Clean selected</button>}
     {result&&<div className={'notice '+(result.errors.length?'danger':'')} role="status">{result.deleted} item dibersihkan · {bytes(result.bytes)} freed. {result.errors.join('; ')}</div>}
+    <section className="storage-legacy"><h3>Legacy Patch Backup</h3><p className="storage-muted">Cleanup manual backup lama. Backup v0.6.0, migrasi, rollback aktif, pinned dan folder tidak dikenal tetap dilindungi.</p>
+     <div className="storage-policy-row"><span><strong>{legacy?bytes(legacy.bytes):'—'}</strong><small>{legacy?legacy.count+' backup aman untuk dihapus':'Memuat daftar backup…'}</small></span><button className="secondary" disabled={pending||!legacy||legacy.blocked||legacy.count===0||legacyConfirm} onClick={()=>{setConfirm(false);setLegacyConfirm(true)}}><Trash2 size={15}/> Clean legacy</button></div>
+     {legacy?.blocked&&<div className="notice" role="status">Cleanup ditunda: update pending atau metadata rollback tidak aman.</div>}
+     {legacyConfirm&&<div className="notice danger"><div><strong>Hapus {legacy?.count} backup lama ({bytes(legacy?.bytes??0)})?</strong><p>Snapshot aplikasi lama tidak dapat dipulihkan setelah dihapus. Project, database hidup dan Git history tidak dihapus.</p><div className="storage-confirm"><button className="secondary" onClick={()=>setLegacyConfirm(false)}>Batal</button><button className="delete-confirm" onClick={()=>void cleanLegacy()}>Hapus backup permanen</button></div></div></div>}
+     {legacyResult&&<div role="status" className={'notice '+(legacyResult.errors.length?'danger':'')}>{legacyResult.deleted} backup dibersihkan · {bytes(legacyResult.bytes)} freed. {legacyResult.errors.join('; ')}</div>}
+    </section>
   </>}
-  </div><footer className="storage-modal-footer"><button className="text-btn" disabled={pending} onClick={()=>{void refresh();if(tab==='Cleanup')void loadPreview()}}><RefreshCw size={14}/> Refresh</button><button className="primary" disabled={pending} onClick={onClose}>Done</button></footer></div>
+  </div><footer className="storage-modal-footer"><button className="text-btn" disabled={pending} onClick={()=>{void refresh();if(tab==='Cleanup'){void loadPreview();void loadLegacy()}}}><RefreshCw size={14}/> Refresh</button><button className="primary" disabled={pending} onClick={onClose}>Done</button></footer></div>
  </dialog>
 }
 type HistoryProject={id:string;has_preview?:boolean;updated_at:string;created_at:string;status:string;settings:{product:string;framework:string};outputs:{id:string;has_cover?:boolean}[]}

@@ -110,12 +110,12 @@ class Storage:
             if not self.cached or (allow_scan and (force or t-self.last_scan>20 or getattr(self,"scan_root",None)!=(self.m.ROOT,self.m.DATA,self.m.MODELS))):
                 self.scan_root=(self.m.ROOT,self.m.DATA,self.m.MODELS)
                 m=self.m
-                cat=dict.fromkeys(['projects','outputs','models','fonts','backups','database','logs','cache','application'],0)
+                cat=dict.fromkeys(['projects','outputs','models','fonts','backups','application_backups','database','logs','cache','application'],0)
                 roots={m.ROOT,m.DATA,m.MODELS}
                 roots=sorted((p for p in roots if not any(q in p.parents for q in roots)),key=str)
                 classes={m.PROJECTS:'projects',m.OUTPUT:'outputs',m.DATA/'logs':'logs',m.DATA/'cache':'cache',
                          m.DATA/'fonts':'fonts',m.ROOT/'engine'/'subtitle_fonts':'fonts',
-                         m.ROOT/'patch_backups':'backups',m.DATA/'backups':'backups'}
+                         m.ROOT/'patch_backups':'application_backups',m.DATA/'backups':'backups'}
                 if m.MODELS not in (m.DATA,m.ROOT):classes[m.MODELS]='models'
                 else:classes[m.DATA/'models']='models'
                 for name in ('studio.sqlite3','studio.sqlite3-wal','studio.sqlite3-shm','storage_policy.json'):

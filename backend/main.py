@@ -16,7 +16,8 @@ from pydantic import BaseModel, Field, ValidationError
 from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, get_preview
 from engine import resources
 from engine.transcription_intelligence import integrate_span
-from backend import transcription_memory as memory
+from backend import transcription_memory as memory, release_history
+from tools import backup_management
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
 from engine.opening_hook import state as hook_state, selected as selected_hook, describe as describe_hook, compose_direction
@@ -499,12 +500,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.6.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.6.2 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.6.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.6.2",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -598,6 +599,33 @@ def storage_preview():return STORAGE.preview()
 @app.post("/api/storage/cleanup")
 def storage_cleanup(body:CleanupRequest):return STORAGE.cleanup(list(set(body.categories)),token=body.token)
 
+def backup_protected_roots():
+    return (ROOT,DATA,MODELS,PROJECTS,OUTPUT,MUSIC,ROOT/"secure_access")
+
+@app.get("/api/storage/legacy-backups")
+def legacy_backup_preview():
+    try:return backup_management.legacy_preview(ROOT,backup_protected_roots())
+    except (backup_management.BackupError,OSError):raise HTTPException(409,"Inventaris backup tidak aman.")
+
+class LegacyBackupCleanup(BaseModel):
+    confirm:Literal[True]
+    token:str=Field(pattern=r"^[a-f0-9]{64}$")
+
+@app.post("/api/storage/legacy-backups")
+def legacy_backup_cleanup(body:LegacyBackupCleanup):
+    with LOCK:
+        try:
+            result=backup_management.legacy_cleanup(ROOT,body.token,backup_protected_roots())
+            STORAGE.cached=None
+            LOG.info("legacy backup cleanup deleted=%s bytes=%s",result["deleted"],result["bytes"])
+            return result
+        except (backup_management.BackupError,OSError) as e:raise HTTPException(409,str(e))
+
+@app.get("/api/releases")
+def releases():
+    try:return {"releases":release_history.read(ROOT)}
+    except (ValueError,OSError):raise HTTPException(503,"Riwayat release tidak tersedia.")
+
 class PinRequest(BaseModel):
     pinned:bool
 
@@ -617,7 +645,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.6.1","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.6.2","resource":resources.report(),"default_model":recommended_model()}
 
 @app.get("/api/projects")
 def list_projects():

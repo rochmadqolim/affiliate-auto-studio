@@ -16,6 +16,11 @@ import subprocess
 import sys
 import tempfile
 
+if __package__:
+    from . import backup_management as backups
+else:
+    import backup_management as backups
+
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = "release.json"
 BACKUPS = Path("patch_backups/git-updates")
@@ -309,9 +314,14 @@ def switch(root,target):
     # --keep is non-destructive toward tracked local modifications; collision checked separately.
     git(root,"reset","--keep",target,capture=False)
 
+def protected_backup_roots(root):
+    data=Path(os.environ.get("AAS_DATA_DIR",str(root))).resolve()
+    models=Path(os.environ.get("AAS_MODELS_DIR",str(data/"models"))).resolve()
+    return (root,data,models,root/"secure_access",data/"projects",data/"output",data/"music")
+
 def update(root, requested=None, *, smoke=True):
     root=root.resolve()
-    with idle_lock(root):
+    with idle_lock(root), backups.maintenance_lock(root):
         if journal(root).exists(): fail("Update sebelumnya terputus. Jalankan rollback.bat untuk recovery.")
         clean(root);old=current(root);oldmeta=read_release(root)
         oldpaths=checked_paths(root,old)
@@ -350,12 +360,20 @@ def update(root, requested=None, *, smoke=True):
             except Exception as exc:
                 print(f"Recovery otomatis belum selesai: {exc}. Backup: {backup}",file=sys.stderr)
             raise
+        # Cleanup is best-effort and must never undo a validated release.
+        try:
+            backups.mark_completed(backup,"update",old)
+            result=backups.git_cleanup_locked(root,protected_backup_roots(root))
+            print(f"Git backup cleanup: {result['deleted']} folder; {result['bytes']} bytes.")
+            for warning in result["errors"]:print("Backup cleanup warning:",warning,file=sys.stderr)
+        except Exception as exc:
+            print(f"Backup cleanup ditunda: {exc}",file=sys.stderr)
         print(f"Update sukses: {oldmeta['tag']} -> {tag}. Backup: {backup}")
         return True
 
 def rollback(root,*,smoke=True):
     root=root.resolve()
-    with idle_lock(root):
+    with idle_lock(root), backups.maintenance_lock(root):
         pending=journal(root)
         path=pending if pending.exists() else last(root)
         if not path.is_file(): fail("Tidak ada transaksi Git untuk rollback.")
@@ -380,6 +398,8 @@ def rollback(root,*,smoke=True):
         except BaseException:
             switch(root,here);raise
         pending.unlink(missing_ok=True);last(root).unlink(missing_ok=True)
+        try:backups.mark_completed(backup,"rollback",here)
+        except Exception as exc:print(f"Backup marker ditunda: {exc}",file=sys.stderr)
         print(f"Rollback sukses ke {oldtag}. Database/project terbaru tidak diubah.")
 
 def cli():
@@ -397,7 +417,7 @@ def cli():
             print("Commit:",current(ROOT))
             print("Branch:",git(ROOT,"branch","--show-current").strip())
             print("Tracked status:",git(ROOT,"status","--porcelain","--untracked-files=no").strip() or "clean")
-    except (Failure,OSError,ValueError,KeyError,subprocess.SubprocessError,sqlite3.Error) as exc:
+    except (Failure,backups.BackupError,OSError,ValueError,KeyError,subprocess.SubprocessError,sqlite3.Error) as exc:
         print(f"GAGAL: {exc}",file=sys.stderr);return 1
     return 0
 if __name__=="__main__": sys.exit(cli())
