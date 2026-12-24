@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from typing import Literal
 from PIL import Image,ImageFont,ImageOps
 from engine import smart_thumbnail as st, thumbnail_studio as ts
+from engine.video_cover import VideoCover, config as cover_config, render_layer, append_graph
 from engine.visual_fonts import fonts_dir,custom_fonts,font,font_path,FILES,shared_font_path
 from backend.daily_logging import LOG,measured
 from engine.output_naming import output_stem, attachment
@@ -27,6 +28,7 @@ class StudioBody(BaseModel):
     revision:int=Field(ge=0)
     design:ts.StudioDesign|None=None
     legacy:st.Design|None=None
+    video_cover:VideoCover|None=None
 class StudioSource(ThumbnailOptions):
     preset:ts.Preset="Triple Impact"
 
@@ -231,7 +233,7 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
         p=get(pid);s=p["settings"];hook=hook_for(p)
         return {"design":s.get("thumbnail_studio"),"legacy":s.get("smart_thumbnail"),"revision":p.get("thumbnail_revision",0),
                 "hook":hook,"hooks":st.hook_options(hook),"presets":ts.NAMES,"templates":load_templates(),"duration":p.get("duration") or 0,
-                "model_ready":model.is_file(),"fonts":ts.font_catalog()}
+                "model_ready":model.is_file(),"fonts":ts.font_catalog(),"video_cover":cover_config(s).model_dump()}
     @app.post("/api/projects/{pid}/smart/studio/source")
     def studio_source(pid:str,body:StudioSource):
         with VISUAL_LOCK:
@@ -295,9 +297,31 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
             if isinstance(d,ts.StudioDesign):p["settings"]["thumbnail_studio"]=d.model_dump()
             else:
                 p["settings"]["smart_thumbnail"]=d.model_dump();p["settings"].pop("thumbnail_studio",None)
+            if body.video_cover is not None:p["settings"]["video_cover"]=body.video_cover.model_dump()
             p["thumbnail_revision"]=body.revision+1;put(p)
             return {"image":image,"revision":p["thumbnail_revision"]}
         with VISUAL_LOCK,LOCK,measured("thumbnail_studio_save",pid):return call(action)
+    @app.get("/api/projects/{pid}/smart/studio/video-preview")
+    def studio_video_preview(pid:str,revision:int):
+        def action():
+            import tempfile
+            from engine.video import run_ffmpeg, encode_video
+            p,root,video=project(pid);s=p["settings"]
+            if p.get("thumbnail_revision",0)!=revision:raise HTTPException(409,"Reload saved design.")
+            c=cover_config(s)
+            if not c.enabled:raise ValueError("Aktifkan Video Cover terlebih dahulu.")
+            d=ts.StudioDesign.model_validate(s["thumbnail_studio"]) if s.get("thumbnail_studio") else st.Design.model_validate(s["smart_thumbnail"])
+            with tempfile.TemporaryDirectory(prefix="aas-cover-preview-") as tmp:
+                out=Path(tmp);image=out/"cover.png"
+                if c.type=="overlay":render_layer(root,video,s,model,image)
+                else:render_studio(root,video,d).save(image)
+                total=min(float(p["duration"]),float(c.duration)+1.)
+                args=["-t",str(total),"-i",str(video.resolve())]
+                graph=["[0:v]fps=30,scale=540:960,setsar=1,setpts=PTS-STARTPTS[v0]","[0:a]aresample=48000,asetpts=PTS-STARTPTS[a0]"]
+                v,a,total=append_graph(args,graph,"[v0]","[a0]",s,total,image,1,540,960)
+                run_ffmpeg(args+["-filter_complex",";".join(graph),"-map",v,"-map",a,"-t",str(total),*encode_video("ultrafast"),"preview.mp4"],out,total,label="Video Cover preview")
+                return Response((out/"preview.mp4").read_bytes(),media_type="video/mp4",headers={"Cache-Control":"no-store"})
+        with VISUAL_LOCK, LOCK:return call(action)
     @app.post("/api/projects/{pid}/smart/studio/download")
     def studio_download(pid:str,body:StudioBody):
         def action():

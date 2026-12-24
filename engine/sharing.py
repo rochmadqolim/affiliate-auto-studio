@@ -340,7 +340,7 @@ def video_filters(direction, settings):
             filters += [f"gblur=sigma=2.2:enable='between(t,{a:.4f},{b:.4f})'"]
     return filters+["ass=motion.ass"]
 
-def render(prepared, out, direction, settings, total, music, progress, model_dir=None):
+def render(prepared, out, direction, settings, total, music, progress, model_dir=None, cover_image=None):
     from .video import run_ffmpeg, encode_video
     from .smart_audio import filter_graph, state
     from .subtitles import write_json, srt_text
@@ -349,7 +349,8 @@ def render(prepared, out, direction, settings, total, music, progress, model_dir
     direction["smart_audio"]=state(settings,total,music is not None)
     out.mkdir(parents=True,exist_ok=True)
     write_json(out/"creative_direction.json",direction)
-    (out/"reviewed.srt").write_text(srt_text(direction["captions"]),encoding="utf-8")
+    from .video_cover import append_graph, output_captions
+    (out/"reviewed.srt").write_text(srt_text(output_captions(direction["captions"],settings)),encoding="utf-8")
     (out/"motion.ass").write_text(build_ass(direction,settings),encoding="utf-8")
     args=["-i",str(prepared.resolve())]
     music_index=None
@@ -359,8 +360,23 @@ def render(prepared, out, direction, settings, total, music, progress, model_dir
     filters=video_filters(direction,settings)
     from .subtitle_studio import stage_font
     if stage_font(settings,out):filters[-1]+=":fontsdir=fonts"
-    graph += ["[0:v:0]"+",".join(filters)+"[v]"]
-    run_ffmpeg(args+["-filter_complex",";".join(graph),"-map","[v]","-map",audio,"-t",f"{total:.6f}",*encode_video(),"final.tmp.mp4"],
+    from .video_cover import config as cover_config
+    cover=cover_config(settings)
+    if cover.enabled and cover.type=="overlay":
+        base_filters=filters[:-1] or ["null"]
+        graph += ["[0:v:0]"+",".join(base_filters)+"[cover_base]"]
+        video,audio,total=append_graph(args,graph,"[cover_base]",audio,settings,total,cover_image,1+(music_index is not None))
+        graph += [video+filters[-1]+"[v]"]
+        video="[v]"
+    else:
+        fade_source=None
+        if cover.enabled and cover.transition=="fade":
+            graph += ["[0:v:0]"+",".join(filters[:-1] or ["null"])+"[precover]","[precover]split=2[main_base][freeze_base]","[main_base]"+filters[-1]+"[v]"]
+            fade_source="[freeze_base]"
+        else:
+            graph += ["[0:v:0]"+",".join(filters)+"[v]"]
+        video,audio,total=append_graph(args,graph,"[v]",audio,settings,total,cover_image,1+(music_index is not None),fade_source=fade_source)
+    run_ffmpeg(args+["-filter_complex",";".join(graph),"-map",video,"-map",audio,"-t",f"{total:.6f}",*encode_video(),"final.tmp.mp4"],
         out,total,progress,"Rendering Sharing")
     final=out/"final.mp4"
     (out/"final.tmp.mp4").replace(final)

@@ -36,7 +36,7 @@ class MotionTests(unittest.TestCase):
             self.assertEqual(d["events"][0]["label"],"Attention")
             ass=build_ass(d,CONFIG)
             overlay=accent_lines(ass)
-            self.assertTrue(any("tahan lama" in line for line in overlay))
+            self.assertFalse(any("tahan lama" in line for line in overlay)) # v0.7.0 clean opening
             self.assertTrue(any("Cek detail produk" in line for line in overlay))
             for line in overlay:
                 self.assertFalse(any(line.endswith(label) for label in LABELS.values()),line)

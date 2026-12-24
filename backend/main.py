@@ -455,11 +455,25 @@ def render_job(pid):
             LOG.exception("cover render failed project=%s",pid)
             cover_error=str(exc)
             (out/"cover-error.txt").write_text(cover_error,encoding="utf-8")
+        from engine.video_cover import config as video_cover_config, added_seconds, render_layer
+        cover_config=video_cover_config(s)
+        cover_image=None
+        if cover_config.enabled:
+            if cover_error: raise ValueError("Video Cover gagal: "+cover_error)
+            cover_image=out/cover_name
+            if cover_config.type=="overlay":
+                cover_image=out/"video_cover_overlay.png"
+                render_layer(folder(pid)/"smart_thumbnail",folder(pid)/"prepared.mp4",s,MODELS/"smart-thumbnail"/"u2net.onnx",cover_image)
         with measured("final_render",pid):
             if sharing.is_sharing(s):
-                final=sharing.render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95),MODELS)
+                final=sharing.render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95),MODELS,cover_image)
             else:
-                final=render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95))
+                final=render(folder(pid)/"prepared.mp4",out,direction,s,total,music,progress(pid,5,95),cover_image)
+        if cover_config.enabled and cover_config.type=="overlay":cover_image.unlink(missing_ok=True)
+        total+=added_seconds(s)
+        meta=json.loads((out/"render_settings.json").read_text(encoding="utf-8"))
+        meta.update(timeline_duration=total,video_cover=cover_config.model_dump(),cover_added_seconds=added_seconds(s))
+        write_json(out/"render_settings.json",meta)
         LOG.info("render output project=%s bytes=%s duration_s=%.3f",pid,final.stat().st_size,total)
         if not final.exists() or final.stat().st_size==0:
             raise RuntimeError("Hasil render tidak ditemukan.")
@@ -467,7 +481,7 @@ def render_job(pid):
         final=final.rename(out/video_name)
         with LOCK:
             p=get(pid)
-            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"video_filename":video_name,"cover_filename":cover_name,"created_at":now(),"revision":p["revision"],"has_cover":(out/cover_name).is_file(),"cover_error":cover_error,"duration":total,"opening_hook":direction["opening_hook"],"smart_color":color_state(s) if not sharing.is_sharing(s) else None,
+            p["outputs"].append({"id":uuid.uuid4().hex,"folder":out.name,"video_filename":video_name,"cover_filename":cover_name,"created_at":now(),"revision":p["revision"],"has_cover":(out/cover_name).is_file(),"cover_error":cover_error,"duration":total,"video_cover":cover_config.model_dump(),"opening_hook":direction["opening_hook"],"smart_color":color_state(s) if not sharing.is_sharing(s) else None,
                                  **({"sharing_profile":s["sharing_profile"]} if sharing.is_sharing(s) else {})})
             p.update(status="rendered",stage="done",progress=100,message="Video final selesai"+("; cover gagal: "+cover_error if cover_error else ""),error=None)
             # Publishing is optional; failure cannot invalidate a successful render.
@@ -500,12 +514,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.6.4 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.7.0 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.6.4",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.7.0",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -645,7 +659,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.6.4","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.7.0","resource":resources.report(),"default_model":recommended_model()}
 
 @app.get("/api/projects")
 def list_projects():
@@ -1173,7 +1187,7 @@ def apply_cover(pid:str,body:CoverRequest):
             try: compose(Image.new("RGB",(1080,1920)),hook,body.config.model_dump(),{"top":0,"middle":1,"bottom":2},body.keywords)
             except (ValueError,RuntimeError) as exc: raise HTTPException(422,str(exc))
         p["settings"].pop("smart_thumbnail",None)
-        p["settings"].pop("thumbnail_studio",None);p["thumbnail_revision"]=p.get("thumbnail_revision",0)+1
+        p["settings"].pop("thumbnail_studio",None);p["settings"].pop("video_cover",None);p["thumbnail_revision"]=p.get("thumbnail_revision",0)+1
         p["settings"].update(cover_visual=body.config.model_dump(),hook_text=body.hook.strip(),cover_keywords=body.keywords,cover_index=body.index)
         return public(put(p))
 

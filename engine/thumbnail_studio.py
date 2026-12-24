@@ -346,9 +346,14 @@ def draw_line(layer,text,x,y,row):
         if b.outer_stroke:draw.text((xx,baseline),part,font=f,anchor="ls",fill=col,stroke_width=b.stroke+b.outer_stroke,stroke_fill=b.outer_color)
         draw.text((xx,baseline),part,font=f,anchor="ls",fill=col,stroke_width=b.stroke,stroke_fill=b.stroke_color)
 
-def render(root,video,d,model,preview_width=W):
+def render(root,video,d,model,preview_width=W,overlay_only=False):
     root.mkdir(exist_ok=True,parents=True)
-    canvas=background_cached(str(root),str(video),video.stat().st_mtime_ns if video.exists() else 0,str(model),model.stat().st_mtime_ns if model.exists() else 0,bg_key(d)).copy()
+    canvas=Image.new("RGBA",(W,H)) if overlay_only else background_cached(str(root),str(video),video.stat().st_mtime_ns if video.exists() else 0,str(model),model.stat().st_mtime_ns if model.exists() else 0,bg_key(d)).copy()
+    if overlay_only:
+        canvas=Image.new("RGBA",(W,H))
+        if d.logo:
+            im=ImageOps.contain(asset(root,d.logo),(int(W*d.logo_size/100),)*2)
+            canvas.alpha_composite(im,(int(W*d.logo_x/100)-im.width//2,int(H*d.logo_y/100)-im.height//2))
     ratio=preview_width/W
     if preview_width!=W:canvas=canvas.resize((preview_width,round(H*ratio)),Image.Resampling.LANCZOS)
     rows,height=layout(d)
@@ -379,7 +384,7 @@ def render(root,video,d,model,preview_width=W):
             canvas.alpha_composite(shape)
             ty+=ink+row["gap"]
         y+=row["height"]+row["after"]
-    return canvas.convert("RGB")
+    return canvas if overlay_only else canvas.convert("RGB")
 
 def preview(root,video,d,model):
     im=render(root,video,d,model,preview_width=540)

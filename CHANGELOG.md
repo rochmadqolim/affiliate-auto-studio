@@ -1,5 +1,10 @@
 # Release history
 
+## v0.7.0 — Integrated Video Cover & Clean Opening
+- Video Cover opsional pada Cover Studio Affiliate dan Sharing: Static, Motion, Overlay; durasi 0,5–3 detik; Cut atau Fade 0,3 detik. Default OFF.
+- Auto Apply & Auto Save, preview pendek pada canvas; cover JPG tetap terpisah.
+- Clean Opening tanpa tipografi pembuka otomatis, dengan subtitle, contextual zoom dan Smart Opening Hook tetap aktif.
+
 ## v0.6.4 — Legacy Snapshot Compatibility
 - Kenali dua snapshot lama pada root backup metadata boolean: studio.sqlite3 dan visual_templates.json.
 - Pertahankan pemeriksaan struktur source, penolakan file asing dan link, proteksi runtime, pin, transisi dan update pending; cleanup tetap manual.

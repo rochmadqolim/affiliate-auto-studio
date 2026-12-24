@@ -1,8 +1,12 @@
 ﻿# Affiliate Auto Studio
 
-**v0.6.4 — Legacy Snapshot Compatibility**
+**v0.7.0 — Integrated Video Cover & Clean Opening**
 
 Affiliate Auto Studio adalah aplikasi editing video berbasis web lokal untuk mempercepat produksi video vertikal affiliate dan konten umum. Transkripsi, analisis, editing otomatis, dan rendering berjalan pada komputer pengguna tanpa API AI berbayar.
+
+### Video Cover
+
+Pada Design > Cover, buka kategori Video Cover (default OFF). Static memakai JPG desain tersimpan, Motion memberi zoom ringan; keduanya menambahkan durasi cover sebelum narasi. Overlay memakai typography dan logo dari desain di atas footage tanpa memperpanjang video. Cut instan; Fade 0,3 detik, tanpa layar hitam. Preview pendek memperlihatkan efek pada prepared video (tanpa treatment final). JPG tetap terpisah. Subtitle dan narasi tetap sinkron, dan tipografi otomatis pembuka dihilangkan tanpa menonaktifkan zoom.
 
 Dokumentasi ini mengikuti source aktif pada `backend/`, `engine/`, `frontend/`, serta script instalasi di root project. Target laptop Intel Gen 8 dengan RAM 4–8 GB adalah sasaran penggunaan, bukan klaim benchmark atau jaminan kinerja.
 

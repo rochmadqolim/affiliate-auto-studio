@@ -108,10 +108,10 @@ def segment(image,root,model):
     mask=Image.fromarray(np.uint8(255*(pred-lo)/max(hi-lo,1e-8))).resize((W,H),Image.Resampling.LANCZOS)
     mask.save(path);return mask
 
-def render(image,design,root,model):
-    source=ImageOps.fit(image,(W,H));canvas=source.convert("RGBA")
+def render(image,design,root,model,overlay_only=False):
+    source=ImageOps.fit(image,(W,H));canvas=Image.new("RGBA",(W,H)) if overlay_only else source.convert("RGBA")
     for l in design.layers:
-        if not l.visible:continue
+        if not l.visible or (overlay_only and l.kind in ("photo","subject")):continue
         x,y,w,h=l.x,l.y,min(l.w,W-l.x),min(l.h,H-l.y)
         part=Image.new("RGBA",(w,h));d=ImageDraw.Draw(part)
         if l.kind=="rect":d.rectangle((0,0,w,h),fill=l.color)
@@ -139,7 +139,7 @@ def render(image,design,root,model):
                 ty+=step
         if l.opacity<100:part.putalpha(part.getchannel("A").point(lambda a:a*l.opacity//100))
         canvas.alpha_composite(part,(x,y))
-    return canvas.convert("RGB")
+    return canvas if overlay_only else canvas.convert("RGB")
 
 def render_project(root,video,design,model):
     root.mkdir(exist_ok=True,parents=True)

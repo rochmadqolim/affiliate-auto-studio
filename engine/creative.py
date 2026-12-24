@@ -234,6 +234,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if settings["motion"]:
         for e in direction["events"]:
             # Framework stage is metadata only. Never display e["label"].
+            # Clean opening: keep narrative events for zoom, not automatic titles.
+            if e.get("role")=="hook" or (e["start"] < 3+direction.get("opening_hook",{}).get("added_seconds",0) and e.get("role")!="cta"):
+                continue
+            from .video_cover import config as cover_config
+            cover=cover_config(settings)
+            if cover.enabled and cover.type=="overlay" and e["start"] < cover.duration:
+                continue
             text=e.get("overlay_text","")
             if not text:
                 continue
@@ -245,7 +252,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return header+"".join(lines)
 
 def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
-           music:Path|None, progress) -> Path:
+           music:Path|None, progress, cover_image=None) -> Path:
     from .visual_direction import plan
     from .smart_audio import filter_graph, state as audio_state
     from .smart_color import state as color_state
@@ -256,7 +263,8 @@ def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
     direction["smart_audio"]=audio_state(settings,total,music is not None)
     out.mkdir(parents=True,exist_ok=True)
     write_json(out/"creative_direction.json",direction)
-    (out/"reviewed.srt").write_text(srt_text(direction["captions"]),encoding="utf-8")
+    from .video_cover import append_graph, output_captions
+    (out/"reviewed.srt").write_text(srt_text(output_captions(direction["captions"],settings)),encoding="utf-8")
     (out/"motion.ass").write_text(build_ass(direction,settings),encoding="utf-8")
     vf=video_filters(direction,settings)
     from .visual_fonts import custom_fonts, fonts_dir, shared_font_path
@@ -296,10 +304,25 @@ def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
         music_index=inputs
     audio_filters,audio,_=filter_graph(audio,music_index,settings,total)
     graph.extend(audio_filters)
-    graph += [video+",".join(vf)+"[v]"]
+    from .video_cover import config as cover_config
+    cover=cover_config(settings)
+    if cover.enabled and cover.type=="overlay":
+        base_filters=vf[:-1] or ["null"]
+        graph += [video+",".join(base_filters)+"[cover_base]"]
+        video,audio,total=append_graph(args,graph,"[cover_base]",audio,settings,total,cover_image,inputs+(music_index is not None))
+        graph += [video+vf[-1]+"[v]"]
+        video="[v]"
+    else:
+        fade_source=None
+        if cover.enabled and cover.transition=="fade":
+            graph += [video+",".join(vf[:-1] or ["null"])+"[precover]","[precover]split=2[main_base][freeze_base]","[main_base]"+vf[-1]+"[v]"]
+            fade_source="[freeze_base]"
+        else:
+            graph += [video+",".join(vf)+"[v]"]
+        video,audio,total=append_graph(args,graph,"[v]",audio,settings,total,cover_image,inputs+(music_index is not None),fade_source=fade_source)
     # Filter complex uses the actual composed time axis. Subtitle and zoom
     # run after concat, and background music is continuous across the join.
-    args += ["-filter_complex",";".join(graph),"-map","[v]","-map",audio,
+    args += ["-filter_complex",";".join(graph),"-map",video,"-map",audio,
              "-t",f"{total:.6f}",*encode_video(),"final.tmp.mp4"]
     run_ffmpeg(args,out,total,progress,"Rendering final")
     (out/"final.tmp.mp4").replace(out/"final.mp4")
