@@ -433,3 +433,8 @@ Untuk rollback, hentikan server lalu kembalikan source, build, dan dependency da
 | Konflik revisi | Muat ulang project dan tinjau perubahan terbaru; hindari edit bersamaan dari beberapa perangkat. |
 
 Log harian berada di `<AAS_DATA_DIR>/logs/`; FFmpeg menulis `ffmpeg.log` pada direktori kerja tahap terkait. Periksa secara lokal dan hapus informasi sensitif sebelum membagikan log. Pengujian tersedia pada `tests/`; hasil uji lama tidak menggantikan verifikasi pada perangkat sendiri.
+
+
+## Git-based Update System (v0.6.1)
+
+See [GIT_UPDATE.md](GIT_UPDATE.md) for update and rollback.

@@ -1,8 +1,0 @@
-{
-  "backend/main.py": true,
-  "frontend/src/main.tsx": true,
-  "frontend/src/VisualStudio.tsx": true,
-  "frontend/dist/index.html": true,
-  "frontend/dist/assets/index-v022-eb98c92a55.js": false,
-  "frontend/dist/assets/index-CqnuHTxX.css": true
-}

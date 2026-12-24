@@ -1,5 +1,6 @@
 """Minimal Workspace: preserve the 0.4.3 request contract and render-only profile."""
 import json
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
@@ -56,4 +57,5 @@ class MinimalWorkspaceTests(unittest.TestCase):
         self.assertEqual(hook_for(p),CUES[0]["text"])
 
     def test_version(self):
-        self.assertEqual(self.client.get("/api/health").json()["version"],"0.6.0")
+        expected=json.loads((Path(__file__).resolve().parents[1]/"release.json").read_text(encoding="utf-8"))["tag"][1:]
+        self.assertEqual(self.client.get("/api/health").json()["version"],expected)

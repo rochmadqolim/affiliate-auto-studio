@@ -39,7 +39,7 @@ def studio_lock():
 
 def show_startup(access, pin, adapter):
     print("\n" + "=" * 52)
-    print(" AFFILIATE AUTO STUDIO v0.6.0")
+    print(" AFFILIATE AUTO STUDIO v0.6.1")
     print(" Lightweight Studio & Resource Optimization")
     print("=" * 52)
     print("[OK] Application startup complete | Authentication ON")

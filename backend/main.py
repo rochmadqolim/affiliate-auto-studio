@@ -499,12 +499,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.6.0 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.6.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.6.0",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.6.1",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -617,7 +617,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.6.0","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.6.1","resource":resources.report(),"default_model":recommended_model()}
 
 @app.get("/api/projects")
 def list_projects():

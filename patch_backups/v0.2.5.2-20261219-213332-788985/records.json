@@ -1,7 +1,0 @@
-{
-  "backend/main.py": true,
-  "backend/smart_routes.py": true,
-  "engine/reference_ocr.py": false,
-  "engine/smart_thumbnail.py": true,
-  "tests/test_v0252.py": false
-}
