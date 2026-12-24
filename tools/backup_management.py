@@ -1,6 +1,6 @@
 """Conservative application-backup inventory and cleanup. Never remove Git refs.
 
-Only completed, recognized snapshots are candidates. Unknown, transition, pinned,
+Only recognized snapshots with verified layout are candidates; checksummed formats also require a completed status. Unknown, transition, pinned,
 pending and active rollback backups stay on disk. All mutations share a lock.
 """
 from contextlib import contextmanager
@@ -20,6 +20,12 @@ DIGEST = re.compile(r'[0-9a-f]{64}')
 SNAPSHOTS = {'studio.sqlite3','auth.sqlite3','.env.aas','storage_policy.json',
              'visual_templates.json','smart_templates.json','subtitle_studio_templates.json'}
 PIN = {'pinned', '.pinned'}
+# These installers used a flat path -> existed (bool) map, with no status
+# or checksums. Verified against metadata from the pre-migration Git tree.
+BOOLEAN_VERSIONS = {
+    'v0.2.0','v0.2.1','v0.2.2','v0.2.3','v0.2.4','v0.2.5','v0.2.5.2',
+    'v0.3.0','v0.3.1','v0.3.2','v0.3.3','v0.3.4','v0.4.0','v0.4.1','v0.4.2','v0.4.3',
+}
 KEEP = 2
 
 class BackupError(RuntimeError): pass
@@ -124,65 +130,145 @@ def file_digest(p):
         for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
     return h.hexdigest()
 
-def legacy_record(p):
+def legacy_source_path(rel):
+    """Only paths from the release-source scope, never live runtime paths."""
+    if not isinstance(rel,str) or not rel or '\\' in rel or ':' in rel:
+        return False
+    path=PurePosixPath(rel)
+    if (path.is_absolute() or path.as_posix()!=rel or not path.parts or
+        any(part in ('.','..') or part.endswith((' ','.')) or
+            any(ord(c)<32 for c in part) for part in path.parts)):
+        return False
+    # Reuse the established release allowlist, without importing at module load
+    # (git_update imports this module).
+    if __package__:
+        from .git_update import allowed
+    else:
+        from git_update import allowed
+    return allowed(rel)
+
+def legacy_record_format(p, rows):
+    """Return known format or raise a user-safe reason (no absolute paths)."""
     m=LEGACY.fullmatch(p.name)
-    if not m or m.group(1)=='v0.6.0' or pinned(p):return False
-    r=read_json(p/'records.json')
-    if str(r.get('version','')).lstrip('v')!=m.group(1)[1:] or r.get('status') not in ('installed','rolled_back'):return False
-    files=r.get('files')
-    if not isinstance(files,dict) or not files:return False
+    if not m:raise BackupError('Nama folder backup tidak dikenal.')
+    release=m.group(1)
+    if release=='v0.6.0':raise BackupError('Backup transisi v0.6.0 dilindungi.')
+    if pinned(p):raise BackupError('Backup dipin.')
+    if not exists(p/'records.json'):raise BackupError('records.json tidak ditemukan.')
+    try:r=read_json(p/'records.json')
+    except (OSError,ValueError,BackupError):raise BackupError('Metadata backup tidak valid atau tidak aman.') from None
     expected=set()
+    actual={row[0] for row in rows if row[-1]!='dir'}
+    directories={row[0] for row in rows if row[-1]=='dir'}
+    simple=release in BOOLEAN_VERSIONS and r and all(type(v) is bool for v in r.values())
+    if simple:
+        # Old installers recorded which files previously existed; no checksum
+        # was recorded. Require exact file/folder correspondence, not just name.
+        files=r
+    else:
+        if str(r.get('version','')).lstrip('v')!=release[1:]:
+            raise BackupError('Versi atau format metadata tidak cocok.')
+        if r.get('status') not in ('installed','rolled_back'):
+            raise BackupError('Status backup belum selesai.')
+        files=r.get('files')
+        if not isinstance(files,dict) or not files:
+            raise BackupError('Daftar source backup tidak valid.')
+    seen=set()
     for rel,row in files.items():
-        path=PurePosixPath(rel)
-        if (path.is_absolute() or not path.parts or '..' in path.parts or '\\' in rel or ':' in rel
-            or any(part.casefold() in {'projects','output','models','music','secure_access','patch_backups','.git','.venv','venv','node_modules','logs','cache','backups'} or part.casefold().startswith('.env') for part in path.parts)
-            or not isinstance(row,dict) or not isinstance(row.get('after'),str)
-            or not DIGEST.fullmatch(row['after'])):return False
-        before=row.get('before')
+        # v0.5.5 secure access installer created .env.aas. When before=null,
+        # no private config file exists in the backup and no deletion is needed.
+        # Never accept a copied .env.aas inside source/ via this exception.
+        config_created=(not simple and release=='v0.5.5' and rel=='.env.aas'
+                        and isinstance(row,dict) and 'before' in row and row['before'] is None)
+        if not config_created and not legacy_source_path(rel):
+            raise BackupError('Path source di luar scope release.')
+        if rel.casefold() in seen:raise BackupError('Path source bentrok.')
+        seen.add(rel.casefold())
+        if simple:
+            if row:expected.add('source/'+rel)
+            continue
+        if (not isinstance(row,dict) or 'before' not in row or not isinstance(row.get('after'),str)
+            or not DIGEST.fullmatch(row['after'])):
+            raise BackupError('Metadata checksum source tidak valid.')
+        before=row['before']
         if before is not None:
-            if not isinstance(before,str) or not DIGEST.fullmatch(before):return False
+            if not isinstance(before,str) or not DIGEST.fullmatch(before):
+                raise BackupError('Metadata checksum source tidak valid.')
             expected.add('source/'+rel)
+    # Verify exact source file set. Legacy v0.2–v0.4.3 never stored data snapshots.
+    extras=actual-expected-{'records.json'}-(set() if simple else SNAPSHOTS)
+    if expected-actual:raise BackupError('File source backup tidak lengkap.')
+    if extras:raise BackupError('Ada file tambahan di luar metadata backup.')
+    if simple and not expected:raise BackupError('Backup boolean tanpa salinan source tidak dikenali.')
+    expected_dirs={'.','source'}
+    for rel in expected:
+        expected_dirs.update(x.as_posix() for x in PurePosixPath(rel).parents)
+    if directories-expected_dirs:raise BackupError('Ada folder tambahan di luar metadata backup.')
+    if simple:return 'boolean'
+    for rel,row in files.items():
+        if row['before'] is not None:
             stored=p/'source'/rel
-            if not safe_path(stored) or not stored.is_file() or file_digest(stored)!=before:return False
-    actual={x.relative_to(p).as_posix() for x in p.rglob('*') if x.is_file()}
-    if not expected<=actual or actual-expected-{'records.json'}-SNAPSHOTS:return False
+            if not safe_path(stored) or not stored.is_file() or file_digest(stored)!=row['before']:
+                raise BackupError('Checksum source backup tidak cocok.')
     checks=r.get('data_snapshot_checksums',{})
-    if not isinstance(checks,dict):return False
+    if not isinstance(checks,dict):raise BackupError('Metadata checksum snapshot tidak valid.')
     for name,digest in checks.items():
-        if name not in SNAPSHOTS or not isinstance(digest,str) or not DIGEST.fullmatch(digest) or name not in actual or file_digest(p/name)!=digest:return False
-    return True
+        if (name not in SNAPSHOTS or not isinstance(digest,str) or
+            not DIGEST.fullmatch(digest) or name not in actual or file_digest(p/name)!=digest):
+            raise BackupError('Checksum snapshot data tidak cocok.')
+    return 'checksummed'
+
+def legacy_record(p):
+    try:
+        _,rows=fingerprint(p)
+        legacy_record_format(p,rows)
+        return True
+    except (BackupError,OSError,ValueError,KeyError,TypeError):return False
 
 def legacy_plan(root, protected=()):
-    base=check_root(root);blocked,_=active(root);candidates=[]
-    if blocked or not exists(base):return candidates,blocked
+    base=check_root(root);blocked,_=active(root);candidates=[];skipped=[];boolean_count=0
+    if blocked or not exists(base):return candidates,blocked,skipped,boolean_count
     for p in sorted(base.iterdir()):
-        if not LEGACY.fullmatch(p.name) or overlaps(p,protected):continue
+        if p.name in ('git-updates','.maintenance.lock'):continue
+        if not LEGACY.fullmatch(p.name) and not p.is_dir() and not p.is_symlink():continue
         try:
+            if overlaps(p,protected):raise BackupError('Beririsan dengan lokasi data aktif.')
+            # Cheap guards avoid walking large protected or unknown backup trees.
+            m=LEGACY.fullmatch(p.name)
+            if not m:raise BackupError('Nama folder backup tidak dikenal.')
+            if m.group(1)=='v0.6.0':raise BackupError('Backup transisi v0.6.0 dilindungi.')
+            if pinned(p):raise BackupError('Backup dipin.')
             size,rows=fingerprint(p)
-            if legacy_record(p):
-                candidates.append((p,size,rows))
-        except (BackupError,OSError,ValueError,TypeError,KeyError):continue
-    return candidates,False
+            fmt=legacy_record_format(p,rows)
+            candidates.append((p,size,rows))
+            boolean_count+=fmt=='boolean'
+        except BackupError as exc:skipped.append({'name':p.name,'reason':str(exc)})
+        except (OSError,ValueError,TypeError,KeyError):
+            skipped.append({'name':p.name,'reason':'Backup atau metadata tidak dapat diverifikasi.'})
+    return candidates,False,skipped,boolean_count
 
 def token(candidates):
     return hashlib.sha256(json.dumps([(p.name,n,rows) for p,n,rows in candidates],sort_keys=True).encode()).hexdigest()
 
 def legacy_preview(root, protected=()):
-    candidates,blocked=legacy_plan(root,protected)
-    return {'count':len(candidates),'bytes':sum(n for _,n,_ in candidates),'token':token(candidates),'blocked':blocked}
+    candidates,blocked,skipped,boolean_count=legacy_plan(root,protected)
+    return {'count':len(candidates),'bytes':sum(n for _,n,_ in candidates),'token':token(candidates),
+            'blocked':blocked,'skipped':skipped,'boolean_count':boolean_count}
 
 def legacy_cleanup(root, expected, protected=()):
     with maintenance_lock(root):
-        candidates,blocked=legacy_plan(root,protected)
+        candidates,blocked,_,_=legacy_plan(root,protected)
         if blocked:raise BackupError('Update pending atau metadata rollback tidak aman; cleanup diblokir.')
         if token(candidates)!=expected:raise BackupError('Daftar backup berubah. Refresh dan konfirmasi ulang.')
         deleted=total=0;errors=[]
         for p,n,rows in candidates:
             try:
-                if active(root)[0] or overlaps(p,protected) or fingerprint(p)!=(n,rows) or not legacy_record(p):
+                if active(root)[0] or overlaps(p,protected) or fingerprint(p)!=(n,rows):
                     raise BackupError('Backup berubah atau terlindungi.')
+                legacy_record_format(p,rows)
                 shutil.rmtree(p);deleted+=1;total+=n
-            except (BackupError,OSError,ValueError,KeyError,TypeError) as exc:errors.append(f'{p.name}: {exc}')
+            except (BackupError,OSError,ValueError,KeyError,TypeError):
+                errors.append(f'{p.name}: Cleanup gagal atau backup berubah; periksa kembali.')
         return {'deleted':deleted,'bytes':total,'errors':errors}
 
 def git_plan(root, protected=()):

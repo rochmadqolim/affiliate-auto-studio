@@ -28,21 +28,27 @@ assert client.get('/api/releases').status_code==401
 assert client.get('/api/storage/legacy-backups').status_code==401
 assert client.post('/api/storage/legacy-backups',json={'confirm':True,'token':'a'*64}).status_code==401
 assert client.post('/auth/login',data={'pin':'591472'},headers={'origin':'http://127.0.0.1:8765'},follow_redirects=False).status_code==303
-h=client.get('/api/releases');assert h.status_code==200 and h.json()['releases'][0]['version']=='v0.6.2',h.text
-assert client.get('/api/health').json()['version']=='0.6.2'
+current=json.loads((Path.cwd()/'release.json').read_text())['tag']
+h=client.get('/api/releases');assert h.status_code==200 and h.json()['releases'][0]['version']==current,h.text
+assert client.get('/api/health').json()['version']==current[1:]
 p=root/'patch_backups/v0.5.5-20261224-010101-111111';(p/'source').mkdir(parents=True)
 payload=b'old';(p/'source/README.md').write_bytes(payload);sha=hashlib.sha256(payload).hexdigest()
 (p/'records.json').write_text(json.dumps({'version':'0.5.5','status':'installed','files':{'README.md':{'before':sha,'after':sha}}}))
 assert p.exists()
+old=root/'patch_backups/v0.2.0-20261224-010101-111112';(old/'source/backend').mkdir(parents=True)
+(old/'source/backend/main.py').write_text('fixture')
+(old/'records.json').write_text(json.dumps({'backend/main.py':True,'engine/creative.py':False}))
+transition=root/'patch_backups/v0.6.0-20261224-010101-111113';transition.mkdir()
 with patch.object(main,'ROOT',root):
-    preview=client.get('/api/storage/legacy-backups').json();assert preview['count']==1,preview
+    preview=client.get('/api/storage/legacy-backups').json();assert preview['count']==2 and preview['boolean_count']==1,preview
+    assert preview['skipped'][0]['name']==transition.name,preview
     assert client.post('/api/storage/legacy-backups',json={'confirm':False,'token':preview['token']}).status_code==422
     assert client.post('/api/storage/legacy-backups',json={'confirm':True,'token':'b'*64}).status_code==409
     assert client.post('/api/storage/legacy-backups',json={'confirm':True,'token':preview['token']},headers={'origin':'http://example.com'}).status_code==403
     assert p.exists()
     response=client.post('/api/storage/legacy-backups',json={'confirm':True,'token':preview['token']})
-    assert response.status_code==200 and response.json()['deleted']==1,response.text
-    assert not p.exists()
+    assert response.status_code==200 and response.json()['deleted']==2,response.text
+    assert not p.exists() and not old.exists() and transition.exists()
 '''
             subprocess.run([sys.executable,'-c',code],cwd=ROOT,env=env,check=True,timeout=90)
 if __name__=='__main__':unittest.main()

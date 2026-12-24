@@ -7,7 +7,7 @@ export type Meta={pinned:boolean;active:boolean;expires_at:number;state:string;b
 type Result={deleted:number;bytes:number;errors:string[];at:number}
 export type StorageInfo={policy:Policy;categories:Record<string,number>;total_bytes:number;percent:number|null;disk_total:number;disk_free:number;minimum_free:number;projects:Record<string,Meta>;counts:Record<Filter,number>;last_cleanup:Result|null;next_cleanup:number;grace_until:number}
 type Preview={_token:string}&Record<"projects"|"cache"|"logs"|"temp",{count:number;bytes:number}>
-type LegacyPreview={count:number;bytes:number;token:string;blocked:boolean}
+type LegacyPreview={count:number;bytes:number;token:string;blocked:boolean;boolean_count?:number;skipped?:{name:string;reason:string}[]}
 type LegacyResult={deleted:number;bytes:number;errors:string[]}
 type CleanupKind="projects"|"cache"|"logs"|"temp"
 export const bytes=(n:number)=>n>=1024**3?(n/1024**3).toFixed(2)+' GB':n>=1024**2?(n/1024**2).toFixed(1)+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B'
@@ -71,7 +71,9 @@ export function StorageModal({open,data,refresh,onClose,onFilter,onSave}:{open:b
     <section className="storage-legacy"><h3>Legacy Patch Backup</h3><p className="storage-muted">Cleanup manual backup lama. Backup v0.6.0, migrasi, rollback aktif, pinned dan folder tidak dikenal tetap dilindungi.</p>
      <div className="storage-policy-row"><span><strong>{legacy?bytes(legacy.bytes):'—'}</strong><small>{legacy?legacy.count+' backup aman untuk dihapus':'Memuat daftar backup…'}</small></span><button className="secondary" disabled={pending||!legacy||legacy.blocked||legacy.count===0||legacyConfirm} onClick={()=>{setConfirm(false);setLegacyConfirm(true)}}><Trash2 size={15}/> Clean legacy</button></div>
      {legacy?.blocked&&<div className="notice" role="status">Cleanup ditunda: update pending atau metadata rollback tidak aman.</div>}
-     {legacyConfirm&&<div className="notice danger"><div><strong>Hapus {legacy?.count} backup lama ({bytes(legacy?.bytes??0)})?</strong><p>Snapshot aplikasi lama tidak dapat dipulihkan setelah dihapus. Project, database hidup dan Git history tidak dihapus.</p><div className="storage-confirm"><button className="secondary" onClick={()=>setLegacyConfirm(false)}>Batal</button><button className="delete-confirm" onClick={()=>void cleanLegacy()}>Hapus backup permanen</button></div></div></div>}
+     {!!legacy?.boolean_count&&<p className="storage-muted">{legacy.boolean_count} backup format lama: struktur file diverifikasi; checksum historis tidak tersedia.</p>}
+     {!!legacy?.skipped?.length&&<details className="legacy-diagnostics"><summary>{legacy.skipped.length} backup tidak akan dihapus</summary><ul>{legacy.skipped.map(item=><li key={item.name}><strong>{item.name}</strong><small>{item.reason}</small></li>)}</ul></details>}
+     {legacyConfirm&&<div className="notice danger"><div><strong>Hapus {legacy?.count} backup lama ({bytes(legacy?.bytes??0)})?</strong><p>Snapshot aplikasi lama tidak dapat dipulihkan setelah dihapus. Project, database hidup dan Git history tidak dihapus.</p>{!!legacy?.boolean_count&&<p>{legacy.boolean_count} backup menggunakan metadata lama tanpa checksum historis.</p>}<div className="storage-confirm"><button className="secondary" onClick={()=>setLegacyConfirm(false)}>Batal</button><button className="delete-confirm" onClick={()=>void cleanLegacy()}>Hapus backup permanen</button></div></div></div>}
      {legacyResult&&<div role="status" className={'notice '+(legacyResult.errors.length?'danger':'')}>{legacyResult.deleted} backup dibersihkan · {bytes(legacyResult.bytes)} freed. {legacyResult.errors.join('; ')}</div>}
     </section>
   </>}

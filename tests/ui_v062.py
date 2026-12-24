@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 URL="http://127.0.0.1:18762"
 PIN="591472"
+CURRENT=json.loads((ROOT/"release.json").read_text())
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
@@ -62,12 +63,12 @@ uvicorn.run(app,host='127.0.0.1',port=18762,log_level='warning')
                     page.locator('.release-dot').wait_for()
                     assert trigger.evaluate('(e)=>e.previousElementSibling.classList.contains("studio-health")')
                     trigger.click();page.get_by_role('dialog',name='Release History').wait_for()
-                    page.locator('.release-detail-body:visible').get_by_text('Release & Backup Management',exact=True).last.wait_for()
+                    page.locator('.release-detail-body:visible').get_by_text(CURRENT['name'],exact=True).last.wait_for()
                     assert not page.locator('.release-dot').is_visible()
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                     page.get_by_role('button',name='Tutup Release History').click()
                     assert trigger.evaluate("(e)=>e===document.activeElement")
-                    page.reload();trigger.wait_for();page.wait_for_function("!!document.querySelector('.studio-health summary')?.textContent?.includes('0.6.2')")
+                    page.reload();trigger.wait_for();page.wait_for_function("v=>!!document.querySelector('.studio-health summary')?.textContent?.includes(v)",arg=CURRENT['tag'][1:])
                     assert page.locator('.release-dot').count()==0
                     trigger.click()
                     older=page.locator('.release-versions:visible button, .release-accordion:visible section>button').filter(has_text='v0.6.1').first

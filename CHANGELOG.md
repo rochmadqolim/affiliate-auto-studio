@@ -1,5 +1,10 @@
 # Release history
 
+## v0.6.3 — Legacy Backup Compatibility
+- Kenali metadata boolean backup installer v0.2.0–v0.4.3 yang telah diverifikasi struktural; tanpa klaim checksum historis.
+- Kenali record pembuatan konfigurasi v0.5.5 tanpa menimpa atau menghapus konfigurasi hidup.
+- Tampilkan alasan backup legacy dilewati; tetap memerlukan konfirmasi dan melindungi data aktif, backup transisi, pinned, serta update pending.
+
 ## v0.6.2 — Release & Backup Management
 - Release History dari CHANGELOG.md, offline, dengan indikator versi baru per browser.
 - Monitor kapasitas Application Backup melalui Storage Management.

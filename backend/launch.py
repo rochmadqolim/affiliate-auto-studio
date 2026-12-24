@@ -39,8 +39,8 @@ def studio_lock():
 
 def show_startup(access, pin, adapter):
     print("\n" + "=" * 52)
-    print(" AFFILIATE AUTO STUDIO v0.6.2")
-    print(" Release & Backup Management")
+    print(" AFFILIATE AUTO STUDIO v0.6.3")
+    print(" Legacy Backup Compatibility")
     print("=" * 52)
     print("[OK] Application startup complete | Authentication ON")
     r=resources.report()

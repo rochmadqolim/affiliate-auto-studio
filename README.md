@@ -1,6 +1,6 @@
 ﻿# Affiliate Auto Studio
 
-**v0.6.2 — Release & Backup Management**
+**v0.6.3 — Legacy Backup Compatibility**
 
 Affiliate Auto Studio adalah aplikasi editing video berbasis web lokal untuk mempercepat produksi video vertikal affiliate dan konten umum. Transkripsi, analisis, editing otomatis, dan rendering berjalan pada komputer pengguna tanpa API AI berbayar.
 
@@ -352,7 +352,7 @@ Cleanup berjalan saat aplikasi aktif, pada startup dan sekitar setiap satu jam. 
 
 Hard limit memperhitungkan inventaris dan reservasi pekerjaan; pemeriksaan disk menyisakan buffer 128 MiB. Upload/pemrosesan dapat ditolak dengan HTTP 507. Penurunan limit tidak otomatis menghapus semua file sampai target tercapai; tinjau cleanup atau sesuaikan limit.
 
-Pembersihan mencakup cache frame/mask thumbnail, proxy, log lama, dan file kerja sementara tertentu. Model, font, database, dan patch backup bukan kandidat penghapusan otomatis umum. Application Backup mencakup patch_backups. Git backup memiliki retensi terpisah setelah update berhasil; legacy patch backup hanya dibersihkan secara manual melalui preview dan konfirmasi. Lihat GIT_UPDATE.md. Hapus project melalui UI agar metadata dan output konsisten. Simpan hasil penting pada backup terpisah; pin bukan pengganti backup.
+Pembersihan mencakup cache frame/mask thumbnail, proxy, log lama, dan file kerja sementara tertentu. Model, font, database, dan patch backup bukan kandidat penghapusan otomatis umum. Application Backup mencakup patch_backups. Git backup memiliki retensi terpisah setelah update berhasil; legacy patch backup hanya dibersihkan secara manual melalui preview dan konfirmasi. Format metadata boolean pada installer awal juga dikenal; alasan folder yang tidak bisa dihapus tersedia pada detail cleanup. Lihat GIT_UPDATE.md. Hapus project melalui UI agar metadata dan output konsisten. Simpan hasil penting pada backup terpisah; pin bukan pengganti backup.
 
 ## 12. Struktur Direktori Project
 

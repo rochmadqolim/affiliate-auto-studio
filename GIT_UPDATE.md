@@ -81,3 +81,18 @@ Cleanup legacy manual tersedia segera setelah v0.6.2 dijalankan.
 Ukuran yang dilaporkan adalah byte logis snapshot, bukan jaminan byte fisik
 yang direklamasi pada semua filesystem. Jangan mengubah folder backup saat
 cleanup berjalan. Simpan salinan data penting terpisah.
+
+
+## Legacy Backup Compatibility (v0.6.3)
+
+The verified early installers (v0.2.0–v0.4.3) used a flat records.json map of
+source paths to booleans indicating whether a previous file existed. These
+backups lack recorded completion status and checksums. Manual cleanup accepts
+only known installer versions, exact source file/folder correspondence, and
+allowlisted source paths. It transparently identifies this format in preview
+and confirmation. The v0.5.5 installer record for newly created .env.aas is
+accepted only when before is null and no source/.env.aas copy is present.
+Checksummed records still require completed status and matching checksums.
+Pin, transition, pending, unsafe path/link and active-runtime guards remain.
+The Cleanup panel lists reasons for skipped legacy backup folders.
+Version v0.6.3 uses the existing three-component stable tag convention.

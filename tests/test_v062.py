@@ -23,7 +23,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(rows[0]['features'],['<img src=x>'])
         self.assertEqual(rows[-1]['features'],['old'])
     def test_actual_history(self):
-        rows=read(ROOT);self.assertEqual(rows[0]['version'],'v0.6.2')
+        rows=read(ROOT);self.assertEqual(rows[0]['version'],json.loads((ROOT/'release.json').read_text())['tag'])
         self.assertIn('v0.6.1',[x['version'] for x in rows])
         self.assertIn('v0.2.1',[x['version'] for x in rows])
 

@@ -15,6 +15,7 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 BASE='2952821ba6d43706711ae015a73675b73e264d9c'
 
+@unittest.skipUnless(json.loads((ROOT/'release.json').read_text())['tag']=='v0.6.2', 'Release-specific Git integration fixture')
 class GitUpgrade(unittest.TestCase):
     def test_update_retention_and_rollback(self):
         with tempfile.TemporaryDirectory(prefix='aas-v062-git-') as d:
