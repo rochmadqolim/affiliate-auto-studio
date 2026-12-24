@@ -96,3 +96,15 @@ Checksummed records still require completed status and matching checksums.
 Pin, transition, pending, unsafe path/link and active-runtime guards remain.
 The Cleanup panel lists reasons for skipped legacy backup folders.
 Version v0.6.3 uses the existing three-component stable tag convention.
+
+
+## Legacy Snapshot Compatibility (v0.6.4)
+
+Boolean-era backups can also contain the exact root-level names
+studio.sqlite3 and visual_templates.json, verified on the installed backups.
+They are optional snapshots, not the live database or configuration. These
+old records do not provide checksums for the snapshots. Unlisted source
+files, other root files, nested lookalikes, links and protected paths stay
+ineligible. Cleanup still needs a current preview token and explicit
+confirmation; there is no automatic legacy deletion. No frontend,
+dependency or database schema changes.

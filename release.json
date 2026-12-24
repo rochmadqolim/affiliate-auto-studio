@@ -1,5 +1,5 @@
 {
-  "tag": "v0.6.3",
-  "name": "Legacy Backup Compatibility",
+  "tag": "v0.6.4",
+  "name": "Legacy Snapshot Compatibility",
   "schema_epoch": 1
 }

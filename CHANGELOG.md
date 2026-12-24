@@ -1,5 +1,9 @@
 # Release history
 
+## v0.6.4 — Legacy Snapshot Compatibility
+- Kenali dua snapshot lama pada root backup metadata boolean: studio.sqlite3 dan visual_templates.json.
+- Pertahankan pemeriksaan struktur source, penolakan file asing dan link, proteksi runtime, pin, transisi dan update pending; cleanup tetap manual.
+
 ## v0.6.3 — Legacy Backup Compatibility
 - Kenali metadata boolean backup installer v0.2.0–v0.4.3 yang telah diverifikasi struktural; tanpa klaim checksum historis.
 - Kenali record pembuatan konfigurasi v0.5.5 tanpa menimpa atau menghapus konfigurasi hidup.

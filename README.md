@@ -1,6 +1,6 @@
 ﻿# Affiliate Auto Studio
 
-**v0.6.3 — Legacy Backup Compatibility**
+**v0.6.4 — Legacy Snapshot Compatibility**
 
 Affiliate Auto Studio adalah aplikasi editing video berbasis web lokal untuk mempercepat produksi video vertikal affiliate dan konten umum. Transkripsi, analisis, editing otomatis, dan rendering berjalan pada komputer pengguna tanpa API AI berbayar.
 

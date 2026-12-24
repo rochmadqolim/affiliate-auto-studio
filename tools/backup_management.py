@@ -19,6 +19,9 @@ HEX = re.compile(r'[0-9a-f]{40,64}')
 DIGEST = re.compile(r'[0-9a-f]{64}')
 SNAPSHOTS = {'studio.sqlite3','auth.sqlite3','.env.aas','storage_policy.json',
              'visual_templates.json','smart_templates.json','subtitle_studio_templates.json'}
+# Confirmed on the installed legacy backups (v0.2.0–v0.4.3).
+# Only exact root-level snapshot names; no new allowance inside source/.
+BOOLEAN_SNAPSHOTS = {'studio.sqlite3', 'visual_templates.json'}
 PIN = {'pinned', '.pinned'}
 # These installers used a flat path -> existed (bool) map, with no status
 # or checksums. Verified against metadata from the pre-migration Git tree.
@@ -195,8 +198,9 @@ def legacy_record_format(p, rows):
             if not isinstance(before,str) or not DIGEST.fullmatch(before):
                 raise BackupError('Metadata checksum source tidak valid.')
             expected.add('source/'+rel)
-    # Verify exact source file set. Legacy v0.2–v0.4.3 never stored data snapshots.
-    extras=actual-expected-{'records.json'}-(set() if simple else SNAPSHOTS)
+    # Verify exact source file set. The boolean-era installers also stored
+    # these two optional root-level snapshots without checksums in records.json.
+    extras=actual-expected-{'records.json'}-(BOOLEAN_SNAPSHOTS if simple else SNAPSHOTS)
     if expected-actual:raise BackupError('File source backup tidak lengkap.')
     if extras:raise BackupError('Ada file tambahan di luar metadata backup.')
     if simple and not expected:raise BackupError('Backup boolean tanpa salinan source tidak dikenali.')
