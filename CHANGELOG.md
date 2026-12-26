@@ -1,5 +1,11 @@
 # Release history
 
+## v0.7.1 — Performance & Recovery Studio
+- Validasi RAM sebelum preprocessing dan sebelum inferensi; status Menunggu RAM / Siap dicoba lagi menggunakan RAM terkini, termasuk project lama.
+- Retry manual dari checkpoint video/subtitle yang tervalidasi, tanpa upload ulang; error lama tidak ditampilkan sebagai kondisi terkini.
+- Hindari probe media ganda dan tumpang tindih ekstraksi audio/model; batasi thread saat RAM sangat sempit. Proxy ringan opsional diproses setelah Review siap.
+- Profiling tahapan, waktu total dan sampel RAM tersedia terendah, tanpa mengubah kualitas ASR atau resolusi output.
+
 ## v0.7.0 — Integrated Video Cover & Clean Opening
 - Video Cover opsional pada Cover Studio Affiliate dan Sharing: Static, Motion, Overlay; durasi 0,5–3 detik; Cut atau Fade 0,3 detik. Default OFF.
 - Auto Apply & Auto Save, preview pendek pada canvas; cover JPG tetap terpisah.

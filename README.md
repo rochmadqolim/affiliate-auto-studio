@@ -1,8 +1,14 @@
 ﻿# Affiliate Auto Studio
 
-**v0.7.0 — Integrated Video Cover & Clean Opening**
+**v0.7.1 — Performance & Recovery Studio**
 
 Affiliate Auto Studio adalah aplikasi editing video berbasis web lokal untuk mempercepat produksi video vertikal affiliate dan konten umum. Transkripsi, analisis, editing otomatis, dan rendering berjalan pada komputer pengguna tanpa API AI berbayar.
+
+### Performance & Recovery
+
+Jika Project History menampilkan **Menunggu RAM**, Studio memeriksa RAM fisik tersedia terbaru secara berkala. Setelah status **Siap dicoba lagi**, buka project lalu pilih Coba lagi; video tidak perlu di-upload ulang. Project lama dengan pesan RAM v0.7.0 juga didukung. Proses hanya berjalan setelah tindakan pengguna, dengan pemeriksaan RAM ulang sebelum kerja berat. Batas aman small-id tetap 1250 MB (perkiraan ruang kerja awal), bukan jaminan RAM maksimum.
+
+Processing terakhir menampilkan waktu tahapan dan RAM tersedia terendah yang disampel. Log harian mencatat detail sub-tahapan dan proxy terpisah. Proxy ringan tersedia setelah dibuat secara serial; saat pertama membuka Review, video master dapat dipakai sementara. Buka ulang project untuk memilih proxy yang sudah siap. Hasil final tetap 1080 × 1920, 30 fps.
 
 ### Video Cover
 

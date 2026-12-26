@@ -956,3 +956,5 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
 .legacy-diagnostics ul{list-style:none;margin:8px 0 0;padding:0;max-height:200px;overflow:auto;overscroll-behavior:contain}
 .legacy-diagnostics li{padding:7px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
 .legacy-diagnostics small{color:var(--muted-text);font-size:11px}
+
+.status.waiting_memory{color:var(--warning-text);background:var(--warning-bg);border-color:var(--warning-line)}.status.ready_to_retry{color:var(--success-text);background:var(--success-bg);border-color:var(--success-line)}.processing-report{font-size:12px;color:var(--sub);margin:8px 0 14px}.processing-report summary{cursor:pointer}.processing-report>div{padding:8px 0;line-height:1.6}.notice .text-btn{margin-left:10px}

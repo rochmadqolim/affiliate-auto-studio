@@ -68,23 +68,21 @@ def transcribe(video: Path, model_path: Path, progress, *, hotwords: str = "", s
 def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str = "", start:float|None=None, end:float|None=None, recover:bool=True) -> list[dict]:
     if not (model_path/"model.bin").exists():
         raise RuntimeError("Model Whisper belum tersedia. Jalankan download-model.bat saat online, lalu coba lagi.")
-    from .resources import profile,process_options
-    from faster_whisper import WhisperModel
-    progress(.04,"Memuat Faster Whisper CPU INT8")
-    model=WhisperModel(str(model_path),device="cpu",compute_type="int8",
-                      cpu_threads=profile().whisper_threads,num_workers=1,local_files_only=True)
+    from .resources import profile,process_options,ffmpeg_threads
+    progress(.01,"Ekstraksi audio untuk transkripsi")
     # Decode audio with our known FFmpeg executable, avoiding PyAV API differences.
     import numpy as np
     from .video import binary
     # Match the prepared video presentation timeline, including nonzero stream PTS.
     # Decode whole main clip once; partial retry slices PCM using the same timeline.
-    audio=subprocess.run([binary("ffmpeg"),"-hide_banner","-v","error","-nostdin","-i",str(video.resolve()),
+    audio=subprocess.run([binary("ffmpeg"),"-hide_banner","-v","error","-nostdin","-threads",ffmpeg_threads(),"-i",str(video.resolve()),
                           "-map","0:a:0","-vn","-af","aresample=async=1:first_pts=0:osr=16000",
                           "-ac","1","-ar","16000","-f","f32le","pipe:1"],
                          capture_output=True,**process_options())
     if audio.returncode:
         raise RuntimeError("Ekstraksi audio gagal: "+audio.stderr.decode(errors="replace")[-1000:])
     samples=np.frombuffer(audio.stdout,dtype="<f4")
+    del audio
     if not len(samples) or not np.isfinite(samples).all():
         raise RuntimeError("Audio kosong atau tidak valid setelah preprocessing.")
     duration=len(samples)/16000
@@ -96,6 +94,12 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
     rms=float(np.sqrt(np.mean(probe*probe))); peak=float(np.max(np.abs(probe)))
     gain=min(3.,.95/max(peak,.01),.06/max(rms,.006)) if .001<rms<.035 else 1.
     if gain>1.05:samples=np.clip(samples*gain,-1,1)
+    # FFmpeg must exit before native model initialization (no overlapping workspaces).
+    from faster_whisper import WhisperModel
+    progress(.04,"Memuat Faster Whisper CPU INT8")
+    model=WhisperModel(str(model_path),device="cpu",compute_type="int8",
+                      cpu_threads=profile().whisper_threads,num_workers=1,local_files_only=True)
+    progress(.05,"Transkripsi Bahasa Indonesia")
     small_id=model_path.name=="ct2-int8" and model_path.parent.name=="faster-whisper-small-id"
     decoding={"beam_size":1,"temperature":0.0} if small_id else {"beam_size":5,"temperature":0.0}
 

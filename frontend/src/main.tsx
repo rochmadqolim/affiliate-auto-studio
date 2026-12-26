@@ -31,7 +31,9 @@ type HookCandidate={cue_index:number;start:number;end:number;text:string;added_s
 type OpeningHook={selected:HookCandidate|null;recommended:HookCandidate|null;eligible_indices:number[]}
 type Output={sharing_profile?:SharingProfile;id:string;folder:string;video_filename?:string;cover_filename?:string;created_at:string;revision:number;has_cover?:boolean;cover_error?:string|null;duration?:number;smart_color?:SmartColor;opening_hook?:{action:string;added_seconds:number}}
 type TranscriptBackup={id:string;created_at:string;revision:number;model:string}
-type Project={smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
+type Recovery={status:string;message:string;retry:boolean;available_mb:number|null;required_mb:number}
+type ProcessingReport={total_seconds:number;min_available_mb:number|null;stages:{name:string;seconds:number;ok:boolean}[];ok:boolean}
+type Project={recovery?:Recovery;processing_report?:ProcessingReport;preview_variant?:string;smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
 type Health={ffmpeg:boolean;models:string[];music:string[];output_dir:string;version:string;default_model?:string}
 const BASE:RenderConfig={style:'Cinematic Editorial',caption_mode:'word',motion:true,auto_zoom:true,music:null,music_volume:10,noise_reduction:false}
 const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,cut_mode:'natural',remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:false,color_treatment:'natural',model:'small-id',vocabulary:'',reference_script:'',hook_text:''}
@@ -57,7 +59,7 @@ function ProfilePicker({value,onChange,disabled=false,before=false}:{value:Profi
   </div></div>
 }
 const FRAMEWORKS=[['AIDA','Attention · Interest · Desire · Action'],['PAS','Problem · Agitate · Solution'],['BAB','Before · After · Bridge']]
-const statusLabels:Record<string,string>={queued:'Dalam antrean',processing:'Memproses',needs_review:'Perlu review',approved:'Disetujui',rendering:'Rendering',rendered:'Selesai',error:'Perlu perhatian'}
+const statusLabels:Record<string,string>={queued:'Dalam antrean',processing:'Memproses',needs_review:'Perlu review',approved:'Disetujui',rendering:'Rendering',rendered:'Selesai',error:'Perlu perhatian',waiting_memory:'Menunggu RAM',ready_to_retry:'Siap dicoba lagi'}
 const busy=(p:Project)=>['queued','processing','rendering'].includes(p.status)
 const time=(seconds:number)=>{let s=Math.max(0,seconds);return Math.floor(s/60).toString().padStart(2,'0')+':'+Math.floor(s%60).toString().padStart(2,'0')+'.'+Math.floor((s%1)*100).toString().padStart(2,'0')}
 const configFrom=(s:Settings):RenderConfig=>({style:s.style,caption_mode:s.caption_mode,motion:s.motion,auto_zoom:s.auto_zoom,music:s.music,music_volume:s.music_volume,noise_reduction:s.noise_reduction??false})
@@ -292,6 +294,16 @@ function App(){
   const deletingActive=deleting&&deleteTargetId===selected
   const approved=p&&p.approved_revision===p.revision&&p.cues.length>0
   const isBusy=!!p&&busy(p)
+  const initialBusy=isBusy&&!!p&&!p.cues.length&&['prepare','transcribe'].includes(p.stage)
+  // Pin the media variant for a playback session. A newly generated proxy must
+  // never change the byte representation during an HTTP Range request.
+  const previewSelection=useRef<{id:string;variant:string}|null>(null)
+  const previousHistoryOpen=useRef(historyOpen)
+  if(!p||!p.has_preview||initialBusy)previewSelection.current=null
+  else if(previewSelection.current?.id!==p.id||(previousHistoryOpen.current&&!historyOpen))previewSelection.current={id:p.id,variant:p.preview_variant??'prepared.mp4'}
+  previousHistoryOpen.current=historyOpen
+  const previewVariant=previewSelection.current?.variant??'prepared.mp4'
+
   useEffect(()=>{if(tab==='design'&&p?.has_preview&&!isBusy)setDesignProject(p.id)},[tab,p?.id,p?.has_preview,isBusy])
   const colorLocked=p?.smart_color?.locked??!!p?.settings.warm_grade
   const savedColor:ColorTreatment=p?.smart_color?.requested??p?.settings.color_treatment??'natural'
@@ -323,6 +335,8 @@ function App(){
         if(previous&&['queued','processing','rendering'].includes(previous)&&!busy(item)){
           const name=item.settings.product
           if(item.status==='error')notify('error',name+' · '+(item.error||item.message))
+          else if(item.status==='waiting_memory')notify('warning',name+' · Menunggu RAM. Project tetap disimpan.')
+          else if(item.status==='ready_to_retry')notify('info',name+' · RAM sudah diperiksa. Coba lagi dari project.')
           else if(item.status==='rendered')notify('success',name+' · Render selesai.')
           else if(item.status==='needs_review')notify('success',name+' · Processing selesai. Subtitle siap direview.')
         }
@@ -467,7 +481,7 @@ function App(){
   const hookDisabled=isBusy||working||dirty||configDirty||revision!==p?.revision
   // Fetch the persisted full timeline on project/revision/style changes, never per frame.
   useEffect(()=>{
-    if(!p?.has_preview)return
+    if(!p?.has_preview||initialBusy)return
     const id=p.id,seq=++overlayRequest.current
     const ac=new AbortController()
     setOverlayError('')
@@ -475,7 +489,7 @@ function App(){
       if(seq===overlayRequest.current&&!ac.signal.aborted)setOverlay({id,data})
     }).catch(e=>{if(!ac.signal.aborted&&seq===overlayRequest.current)setOverlayError(String(e))})
     return()=>ac.abort()
-  },[p?.id,p?.has_preview,p?.revision,p?.visual_revision,p?.settings.style,p?.settings.caption_mode])
+  },[p?.id,p?.has_preview,p?.revision,p?.visual_revision,p?.settings.style,p?.settings.caption_mode,initialBusy])
   const readyOverlay=overlay?.id===p?.id&&overlay?.data.revision===p?.revision&&overlay?.data.visual_revision===(p?.visual_revision??0)?overlay.data:null
   const applyOverlay=(raw:unknown,data:OverlayData)=>{
     const next=raw as Project
@@ -492,7 +506,7 @@ function App(){
   const stages=[{label:'Preprocessing',icon:Scissors},{label:'Transkripsi',icon:AudioLines},{label:'Review',icon:Captions},{label:'Rendering',icon:Film}]
   const stageIndex=p?(['prepare','transcribe','review','render','done'].indexOf(p.stage)):0
   const mobileFocus=mobile&&!!p&&!historyOpen
-  const mobilePreview=mobileFocus&&!!p?.has_preview&&!deletingActive
+  const mobilePreview=mobileFocus&&!!p?.has_preview&&!deletingActive&&!initialBusy
   const mobileDesign=mobilePreview&&tab==='design'
   const [previewInfo,setPreviewInfo]=useState(false)
   useEffect(()=>setPreviewInfo(false),[selected,tab,historyOpen])
@@ -527,8 +541,9 @@ function App(){
       {!p?<NewProject health={health} onCreate={create} working={working} mobile={mobile}/>:<>
         <div className="steps">{stages.map(({label,icon:Icon},i)=><div key={label} className={'step '+(stageIndex>=i?'current':'')+(stageIndex>i?' complete':'')}><div className="step-icon">{stageIndex>i?<Check size={15}/>:<Icon size={17}/>}</div><span>{label}</span>{i!==3&&<div className="step-line"/>}</div>)}</div>
         {isBusy&&<section className="panel progress-card"><div className="progress-head"><div className="working-icon"><LoaderCircle className="spin" size={25}/></div><div><h2>{p.message}</h2><p>Proses berlangsung di laptop. Biarkan server tetap berjalan.</p></div><strong>{p.progress}%</strong></div><div className="progress-track"><div style={{width:p.progress+'%'}}/></div></section>}
-        {p.error&&<div className="notice danger"><AlertTriangle size={19}/><div><strong>Proses mengalami kendala</strong><p>{p.message}</p>{['prepare','transcribe'].includes(p.stage)&&!p.cues.length&&<button className="secondary" disabled={working} onClick={()=>action(()=>api('/projects/'+p.id+'/retry',{method:'POST'}))}><RotateCcw size={15}/> Coba lagi</button>}</div></div>}
-        {p.has_preview&&!deletingActive&&<div className="editor-grid">
+        {p.error&&<div className={'notice '+(p.status==='ready_to_retry'?'success':p.status==='waiting_memory'?'':'danger')} role="status"><AlertTriangle size={19}/><div><strong>{p.status==='ready_to_retry'?'Siap dicoba lagi':p.status==='waiting_memory'?'Menunggu RAM':'Proses mengalami kendala'}</strong><p>{p.message}</p>{['prepare','transcribe'].includes(p.stage)&&!p.cues.length&&(!p.recovery||p.recovery.retry)&&<button className="secondary" disabled={working||isBusy} onClick={()=>action(()=>api('/projects/'+p.id+'/retry',{method:'POST'}))}><RotateCcw size={15}/> Coba lagi</button>}{p.recovery&&<button className="text-btn" disabled={working} onClick={()=>void refresh()}><RefreshCw size={14}/> Periksa RAM</button>}</div></div>}
+        {p.processing_report&&!isBusy&&<details className="processing-report"><summary>Processing terakhir · {p.processing_report.total_seconds.toFixed(1)} detik</summary><div>{p.processing_report.stages.map((s,i)=><div key={i}>{({preflight:'Pemeriksaan awal',preprocess:'Preprocessing',transcription:'Transkripsi',review_save:'Simpan subtitle'} as Record<string,string>)[s.name]??s.name}: {s.seconds.toFixed(1)} dtk{s.ok?'':' (terhenti)'}</div>)}{p.processing_report.min_available_mb!==null&&<div>RAM tersedia terendah (sampel): {p.processing_report.min_available_mb} MB</div>}<small>Proxy preview diproses terpisah.</small></div></details>}
+        {p.has_preview&&!deletingActive&&!initialBusy&&<div className="editor-grid">
           <div className="preview-column">
             <section className="panel preview-panel">
               <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':videoCoverPreview?'Preview Video Cover · tanpa treatment final':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':p.settings.content_mode==='sharing'?'Subtitle real-time · treatment lengkap saat render':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" disabled={dragging} aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={dragging||!coverPicture} onClick={showCover} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
@@ -538,7 +553,7 @@ function App(){
                 {mobileDesign&&moveMode&&positionTargets[canvasMode].length>1&&<select aria-label="Drag target" value={Math.min(targetIndex,positionTargets[canvasMode].length-1)} disabled={dragging} onChange={e=>setTargetIndex(+e.target.value)}>{positionTargets[canvasMode].map((t,i)=><option key={i} value={i}>{t.label}</option>)}</select>}
                 <button type="button" className="secondary preview-info-trigger" disabled={dragging||moveMode} aria-expanded={previewInfo} aria-controls="preview-information" onClick={()=>setPreviewInfo(v=>!v)}>Info <ChevronDown size={12} className={previewInfo?'rotated':''}/></button>
               </div>}
-              <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(videoCoverPreview||activeOutput?.id||'preview')} ref={videoRef} controls playsInline preload="metadata" onPlay={()=>setVideoPlaying(true)} onPause={()=>setVideoPlaying(false)} onEnded={()=>setVideoPlaying(false)} onEmptied={()=>setVideoPlaying(false)} style={{filter:activeOutput||videoCoverPreview?'none':colorPreview}} src={videoCoverPreview|| (activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview')} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}}} onTimeUpdate={e=>{if(!activeOutput&&!videoCoverPreview){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview()}}/>
+              <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(videoCoverPreview||activeOutput?.id||'preview')} ref={videoRef} controls playsInline preload="metadata" onPlay={()=>setVideoPlaying(true)} onPause={()=>setVideoPlaying(false)} onEnded={()=>setVideoPlaying(false)} onEmptied={()=>setVideoPlaying(false)} style={{filter:activeOutput||videoCoverPreview?'none':colorPreview}} src={videoCoverPreview|| (activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview?variant='+encodeURIComponent(previewVariant))} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}}} onTimeUpdate={e=>{if(!activeOutput&&!videoCoverPreview){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview()}}/>
                 {!videoCoverPreview&&!activeOutput&&!dirty&&!configDirty&&readyOverlay&&<SubtitleOverlay key={p.id} ass={readyOverlay.ass} videoRef={videoRef}/>}
                 {!videoCoverPreview&&!activeOutput&&(dirty||configDirty||!readyOverlay)&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}
                 {canvasMode==='cover'&&coverPicture&&<img className="canvas-cover" src={coverPicture} alt="Preview thumbnail"/>}

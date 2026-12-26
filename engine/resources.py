@@ -60,6 +60,10 @@ def choose_profile(total, available, logical, requested="auto"):
     elif available is not None and available<4*GIB and requested=="performance":requested="balanced"
     cfg={"eco":(2,2,480,True),"balanced":(4,3,540,True),"performance":(6,4,0,False)}
     w,f,h,low=cfg[requested];logical=max(1,logical or 1)
+    # Near the existing memory guard, reduce concurrent native workspaces.
+    # Keep model, precision, beam/word timestamps and final resolution unchanged.
+    if available is not None and available<1.5*GIB:
+        w=min(w,1);f=min(f,1)
     return Profile(requested,min(w,logical),min(f,logical),h,low)
 
 def profile():
@@ -74,12 +78,22 @@ def ffmpeg_threads():
         except ValueError:pass
     return str(cap)
 
+def memory_message(stage, available):
+    required=MIN_AVAILABLE_MIB.get(stage,MIN_AVAILABLE_MIB["small-id"])
+    return (f"RAM tersedia {available//MIB} MB; {stage} memerlukan ruang kerja awal sekitar {required} MB. "
+            "Tutup aplikasi yang tidak diperlukan, lalu coba lagi. Project tetap disimpan.")
+
+class InsufficientMemory(RuntimeError):
+    def __init__(self, stage, available):
+        self.stage=stage
+        self.available=available
+        super().__init__(memory_message(stage,available))
+
 def guard(stage):
     _,available=memory_bytes()
     required=MIN_AVAILABLE_MIB.get(stage,MIN_AVAILABLE_MIB["small-id"])
     if available is not None and available<required*MIB:
-        raise RuntimeError(f"RAM tersedia {available//MIB} MB; {stage} memerlukan ruang kerja awal sekitar {required} MB. "
-                           "Tutup aplikasi yang tidak diperlukan, lalu coba lagi. Project tetap disimpan.")
+        raise InsufficientMemory(stage,available)
     return available
 
 def process_options():

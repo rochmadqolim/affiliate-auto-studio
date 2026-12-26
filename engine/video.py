@@ -156,7 +156,8 @@ def prepare(original: Path, folder: Path, settings: dict, progress: Progress) ->
         raise ValueError("File harus berisi video.")
     if not any(s["codec_type"] == "audio" for s in meta["streams"]):
         raise ValueError("Video tidak memiliki audio narasi.")
-    total = duration(original)
+    total = float(meta["format"]["duration"])
+    if not math.isfinite(total) or total<=0:raise ValueError("Durasi media tidak valid.")
     progress(.03, "Menganalisis ritme ucapan" if settings.get("cut_mode") in {"natural","dynamic"} else "Memeriksa audio")
     from .smart_cut import choose_intervals
     intervals, cut_info = choose_intervals(original, total, settings)
@@ -177,7 +178,7 @@ def prepare(original: Path, folder: Path, settings: dict, progress: Progress) ->
     for i, (start,end) in enumerate(intervals):
         length = end-start
         name = f"clip_{i:05d}.mp4"
-        run_ffmpeg(["-ss",f"{start:.6f}","-i",str(original.resolve()),"-t",f"{length:.6f}",
+        run_ffmpeg(["-ss",f"{start:.6f}","-threads",resources.ffmpeg_threads(),"-i",str(original.resolve()),"-t",f"{length:.6f}",
                     "-map","0:v:0","-map","0:a:0","-vf",",".join(filters),
                     *encode_video(),name], work,length,
                    lambda p,_: progress(.07+.77*(done+length*p)/clip_seconds,
@@ -196,7 +197,7 @@ def prepare(original: Path, folder: Path, settings: dict, progress: Progress) ->
     else:
         args += ["-c:a","copy"]
     run_ffmpeg([*args,"-movflags","+faststart",str(tmp.resolve())],work,actual,
-               lambda p,_: progress(.85+.15*p,"Normalisasi audio"),"Normalisasi audio")
+               lambda p,_: progress(.85+.15*p,"Normalisasi audio" if settings["normalize_audio"] else "Finalisasi video"),"Normalisasi audio")
     tmp.replace(folder/"prepared.mp4")
     (folder/"cut_map.json").write_text(json.dumps({"original_duration":total,
         "prepared_duration":duration(folder/"prepared.mp4"),"kept_intervals":intervals,

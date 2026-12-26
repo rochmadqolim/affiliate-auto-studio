@@ -13,10 +13,10 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
-from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, get_preview
+from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, get_preview, preview_path
 from engine import resources
 from engine.transcription_intelligence import integrate_span
-from backend import transcription_memory as memory, release_history
+from backend import transcription_memory as memory, release_history, processing_recovery as recovery
 from tools import backup_management
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
@@ -211,12 +211,23 @@ def update(pid:str,**kwargs):
 def folder(pid:str)->Path:
     return PROJECTS/pid
 
-def public(p:dict)->dict:
+def public(p:dict, available_ram=None, preview_width=None)->dict:
     # A prepared file is usable even when transcription fails.
     d=copy.deepcopy(p)
     d.pop("learning_baseline",None)
     d.pop("publishing",None)  # dedicated API; avoid polling caption drafts
-    d["has_preview"]=(folder(p["id"])/"prepared.mp4").is_file()
+    prepared=folder(p["id"])/"prepared.mp4"
+    d["has_preview"]=prepared.is_file()
+    if d["has_preview"]:
+        try:
+            # The frontend pins this representation for its current playback session.
+            d["preview_variant"]=get_preview(prepared,resources.profile().preview_width if preview_width is None else preview_width).name
+        except OSError:d["preview_variant"]="prepared.mp4"
+    if recovery.memory_stage(p):
+        available=resources.memory_bytes()[1] if available_ram is None else available_ram
+        state=recovery.projection(p,folder(p["id"]),available)
+        d.update(status=state["status"],message=state["message"],error=state["message"],recovery=state)
+
     # Read the stored preprocessing summary only; do not modify existing projects.
     try:
         cut=json.loads((folder(p["id"])/"cut_map.json").read_text(encoding="utf-8"))
@@ -263,22 +274,34 @@ def reserve_output(p):
 
 def progress(pid,base,span):
     last=[0.,-1]
+    message_state=[None,time.monotonic()]
     def cb(fraction,message):
-        value=round(base+span*max(0,min(1,fraction)))
+        value=max(last[1],round(base+span*max(0,min(1,fraction))))
         t=time.monotonic()
+        if message!=message_state[0]:
+            if message_state[0] is not None:
+                LOG.info("processing_detail project=%s step=%s seconds=%.3f",pid,message_state[0],t-message_state[1])
+            message_state[:]=[message,t]
         if t-last[0]>.75 or value>=base+span:
             STORAGE.check(pid=pid,force=False)
             update(pid,progress=value,message=message)
             last[:]=[t,value]
     return cb
 
+def atomic_text(path,text):
+    tmp=path.with_suffix(path.suffix+".tmp")
+    tmp.write_text(text,encoding="utf-8")
+    tmp.replace(path)
+
 def save_review_files(p, original=False):
     f=folder(p["id"])
     if original and not (f/"original.srt").exists():
-        (f/"original.srt").write_text(srt_text(p["cues"]),encoding="utf-8")
+        write_json(f/"original_words.json",p["cues"])
+        atomic_text(f/"original.srt",srt_text(p["cues"]))
+    elif original and p["revision"]==1 and not (f/"original_words.json").exists():
         write_json(f/"original_words.json",p["cues"])
     write_json(f/"reviewed.json",p["cues"])
-    (f/"reviewed.srt").write_text(srt_text(p["cues"]),encoding="utf-8")
+    atomic_text(f/"reviewed.srt",srt_text(p["cues"]))
 
 def recommended_model():
     with LOCK,connect() as con:
@@ -286,8 +309,6 @@ def recommended_model():
     # Keep Small-ID until the user's measured benchmark selects a different model.
     for name in dict.fromkeys([preferred,DEFAULT_MODEL,"base","small","medium","large-v3-turbo","large-v3","tiny"]):
         if name not in MODELS_CATALOG or not model_ready(MODELS,name):continue
-        try:resources.guard(name)
-        except RuntimeError:continue
         return name
     return DEFAULT_MODEL
 
@@ -301,11 +322,11 @@ def hotwords_for(settings):
     # User context always takes precedence, bounded to avoid prompt overflow.
     return ", ".join([context,*learned]).strip(", ")[:420]
 
-def transcribe_prepared(pid,prepared,total,settings,base,span,start=None,end=None):
+def transcribe_prepared(pid,prepared,total,settings,base,span,start=None,end=None,hotwords=None):
     if not model_ready(MODELS,settings["model"]):raise RuntimeError(f"Model {settings['model']} belum tersedia. Jalankan download-model.bat {settings['model']} atau pilih model tersedia.")
     with measured("transcription",pid):
         raw=transcribe(prepared,model_path(MODELS,settings["model"]),progress(pid,base,span),
-                       hotwords=hotwords_for(settings),start=start,end=end)
+                       hotwords=hotwords_for(settings) if hotwords is None else hotwords,start=start,end=end)
     LOG.info("transcription project=%s model=%s cues=%s",pid,settings["model"],len(raw))
     clipped=[]
     for c in raw:
@@ -320,49 +341,110 @@ def transcribe_prepared(pid,prepared,total,settings,base,span,start=None,end=Non
         clipped=guide(clipped,script)
     return validate(clipped,total,clipped)
 
-def process_job(pid):
-    p=get(pid); f=folder(pid); phase="prepare"
-    budget_token=WRITE_BUDGET.set(lambda:STORAGE.available(pid))
+def deferred_preview(pid):
+    """Optional proxy runs serially after Review is committed; never changes project status."""
+    reservation="proxy-"+pid
+    held=False
+    token=None
     try:
-        update(pid,status="processing",progress=0,message="Memeriksa video",error=None,stage=phase)
-        prepared=f/"prepared.mp4"
-        if not prepared.exists():
-            if STORAGE.read()["policy"]["limit_bytes"]:STORAGE.check(int(duration(f/p["original_file"])*8*MiB),pid)
-            resources.guard("prepare")
-            with measured("preprocess",pid):
-                prepared=prepare(f/p["original_file"],f,p["settings"],progress(pid,0,55))
-        total=duration(prepared)
-        LOG.info("prepared project=%s duration_s=%.3f bytes=%s",pid,total,prepared.stat().st_size)
-        update(pid,duration=total,progress=55,stage="transcribe",message="Memulai transkripsi")
-        phase="transcribe"
-        cues=transcribe_prepared(pid,prepared,total,p["settings"],55,45)
-        # Generate a lower-resolution streaming proxy only for low-resource profiles.
-        # Preview failure is nonfatal: the existing prepared master remains usable.
-        width=resources.profile().preview_width
-        if width:
-            try:
-                update(pid,message="Menyiapkan preview ringan")
-                make_preview(prepared,total,width)
-            except Exception:LOG.warning("Lightweight preview unavailable; using master",exc_info=True)
         with LOCK:
-            p=get(pid)
-            p.update(cues=cues,learning_baseline=copy.deepcopy(cues),revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="whisper",
-                     status="needs_review",stage="review",progress=100,message="Review subtitle sebelum render",error=None)
-            save_review_files(p,original=True)
-            STORAGE.check(pid=pid)
-            put(p)
-    except Exception as exc:
-        LOG.exception("process failed project=%s stage=%s",pid,phase)
-        update(pid,status="error",stage=phase,message=str(exc)[:2000],error=str(exc)[:4000])
+            p=get(pid); prepared=folder(pid)/"prepared.mp4"
+            if p["status"] in BUSY or not prepared.is_file():return
+            width=resources.profile().preview_width
+            if not width or get_preview(prepared,width)!=prepared:return
+            STORAGE.begin(pid);held=True
+            STORAGE.admit(reservation,max(32*MiB,int(p["duration"]*MiB)))
+        token=WRITE_BUDGET.set(lambda:STORAGE.available(reservation))
+        if not VISUAL_LOCK.acquire(blocking=False):return
+        try:
+            with measured("deferred_preview",pid):
+                make_preview(prepared,p["duration"],width)
+        finally:VISUAL_LOCK.release()
+    except Exception:
+        LOG.info("Optional preview unavailable project=%s",pid,exc_info=True)
     finally:
-        WRITE_BUDGET.reset(budget_token)
+        if token is not None:WRITE_BUDGET.reset(token)
+        if held:
+            STORAGE.release(reservation);STORAGE.end(pid)
+
+def process_job(pid):
+    p=get(pid); f=folder(pid); phase="prepare"; ok=False
+    profiler=recovery.Profiler(pid)
+    def cleanup():
         for path in (f/"work",f/"prepared.tmp.mp4"):
             if not STORAGE.protected_path(path) and safe_tree(path):
                 try:
                     if path.is_dir():shutil.rmtree(path)
                     else:path.unlink()
                 except OSError:LOG.exception("temporary cleanup failed")
-        STORAGE.release(pid)
+    budget_token=WRITE_BUDGET.set(lambda:STORAGE.available(pid))
+    try:
+        update(pid,status="processing",progress=0,message="Memeriksa checkpoint dan RAM",error=None,memory_stage=None,stage=phase)
+        prepared=f/"prepared.mp4"
+        with profiler.stage("preflight"):
+            if not recovery.file_ok(f/p["original_file"]):raise RuntimeError("Video sumber tidak tersedia. Project tetap disimpan.")
+            total=recovery.prepared_duration(p,f)
+            hotwords=hotwords_for(p["settings"])
+            cues=recovery.load_transcript(p,f,total,hotwords) if total is not None else None
+            if cues is None:
+                # If a model is missing, still prepare media so manual SRT import
+                # remains available as in earlier releases. Never silently change models.
+                if model_ready(MODELS,p["settings"]["model"]):
+                    resources.guard(p["settings"]["model"])
+                if total is None:resources.guard("prepare")
+        if total is None:
+            with LOCK:
+                need=max(32*MiB,(f/p["original_file"]).stat().st_size*3)
+                if STORAGE.reservations.get(pid,0)<need:STORAGE.admit(pid,need)
+            if STORAGE.read()["policy"]["limit_bytes"]:STORAGE.check(int(duration(f/p["original_file"])*8*MiB),pid)
+            with profiler.stage("preprocess"),measured("preprocess",pid):
+                prepared=prepare(f/p["original_file"],f,p["settings"],progress(pid,0,55))
+                total=float(json.loads((f/"cut_map.json").read_text(encoding="utf-8"))["prepared_duration"])
+                recovery.record_prepared(p,f)
+        else:
+            LOG.info("checkpoint reused project=%s stage=prepare",pid)
+        LOG.info("prepared project=%s duration_s=%.3f bytes=%s",pid,total,prepared.stat().st_size)
+        update(pid,duration=total,progress=55,stage="transcribe",message="Memulai transkripsi")
+        phase="transcribe"
+        if cues is None:
+            with profiler.stage("transcription"):
+                cues=transcribe_prepared(pid,prepared,total,p["settings"],55,40,None,None,hotwords)
+                # Persist completed ASR before saving review; avoid rerunning it after interruption.
+                STORAGE.check(pid=pid)
+                recovery.record_transcript(p,f,cues,hotwords)
+        else:
+            LOG.info("checkpoint reused project=%s stage=transcribe",pid)
+        update(pid,progress=96,message="Menyimpan subtitle")
+        with LOCK:
+            with profiler.stage("review_save"):
+                p=get(pid)
+                p.update(cues=cues,learning_baseline=copy.deepcopy(cues),revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,subtitle_source="whisper",
+                         status="needs_review",stage="review",progress=100,message="Review subtitle sebelum render",error=None,memory_stage=None)
+                save_review_files(p,original=True)
+                STORAGE.check(pid=pid)
+            cleanup()
+            p["processing_report"]=profiler.finish(True)
+            put(p);ok=True
+            try:(f/"processing_checkpoint.json").unlink(missing_ok=True)
+            except OSError:LOG.warning("Unable to remove completed checkpoint project=%s",pid)
+            # End this job's reservation before exposing Review to another request.
+            STORAGE.release(pid)
+    except Exception as exc:
+        LOG.exception("process failed project=%s stage=%s",pid,phase)
+        cleanup()
+        with LOCK:
+            STORAGE.release(pid)
+            update(pid,status="error",stage=phase,message=str(exc)[:2000],error=str(exc)[:4000],
+                   memory_stage=exc.stage if isinstance(exc,resources.InsufficientMemory) else None,
+                   processing_report=profiler.finish(False))
+    finally:
+        WRITE_BUDGET.reset(budget_token)
+
+    # Queue behind any already-admitted jobs. Review is available immediately
+    # and user actions remain independent of this best-effort cache.
+    if ok:
+        try:EXEC.submit(deferred_preview,pid)
+        except RuntimeError:LOG.info("Preview skipped during shutdown project=%s",pid)
 
 def backup_transcript(p):
     if not p["cues"]:
@@ -514,12 +596,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.7.0 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.7.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.7.0",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.7.1",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -659,12 +741,13 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.7.0","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.7.1","resource":resources.report(),"default_model":recommended_model()}
 
 @app.get("/api/projects")
 def list_projects():
     with LOCK,connect() as con:
-        return [public(json.loads(row[0])) for row in con.execute("SELECT body FROM projects ORDER BY updated DESC")]
+        available=resources.memory_bytes()[1];width=resources.profile().preview_width
+        return [public(json.loads(row[0]),available,width) for row in con.execute("SELECT body FROM projects ORDER BY updated DESC")]
 
 @app.post("/api/projects",status_code=201)
 def create_project(config:str=Form(...),video:UploadFile=File(...)):
@@ -847,10 +930,15 @@ def history_thumbnail(pid:str):
     except Exception:raise HTTPException(404,"Thumbnail belum tersedia.")
 
 @app.get("/api/projects/{pid}/preview")
-def preview(pid:str):
+def preview(pid:str,variant:str|None=None):
     get(pid); path=folder(pid)/"prepared.mp4"
-    if not path.exists(): raise HTTPException(404,"Preview belum tersedia.")
-    return FileResponse(get_preview(path,resources.profile().preview_width),media_type="video/mp4")
+    if not recovery.file_ok(path): raise HTTPException(404,"Preview belum tersedia.")
+    if variant is None:chosen=get_preview(path,resources.profile().preview_width)
+    elif variant=="prepared.mp4":chosen=path
+    else:
+        chosen=next((candidate for w in (480,540) if (candidate:=preview_path(path,w)).name==variant and recovery.file_ok(candidate)),None)
+        if chosen is None:raise HTTPException(404,"Preview ringan tidak tersedia; buka ulang project.")
+    return FileResponse(chosen,media_type="video/mp4")
 
 @app.get("/api/projects/{pid}/subtitles/{kind}")
 def subtitles_file(pid:str,kind:Literal["original","reviewed"]):
@@ -1083,10 +1171,14 @@ def transcript_backup(pid:str,bid:str):
 def retry(pid:str):
     with LOCK:
         p=get(pid); ensure_idle(p)
-        if p["status"]!="error" or p["stage"] not in {"prepare","transcribe"} or p.get("cues"):
+        if not recovery.candidate(p):
             raise HTTPException(409,"Retry tersedia untuk preprocessing/transkripsi yang gagal.")
-        STORAGE.admit(pid,max(32*MiB,(folder(pid)/p["original_file"]).stat().st_size*3 if (folder(pid)/p["original_file"]).exists() else 0))
-        p.update(status="queued",stage="prepare",progress=0,message="Dalam antrean",error=None)
+        if not recovery.file_ok(folder(pid)/p["original_file"]):
+            raise HTTPException(409,"Video sumber tidak tersedia. Project tetap disimpan.")
+        # A completed checkpoint can be recovered even if no AI inference is needed.
+        # Revalidate in the worker; requests never auto-start on GET.
+        STORAGE.admit(pid,max(32*MiB,(folder(pid)/p["original_file"]).stat().st_size*3 if not (folder(pid)/"prepared.mp4").is_file() else 32*MiB))
+        p.update(status="queued",stage=p["stage"],progress=0,message="Dalam antrean",error=None,memory_stage=None)
         put(p); EXEC.submit(process_job,pid); return public(p)
 
 def output_record(pid,oid):
