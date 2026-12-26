@@ -958,3 +958,8 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
 .legacy-diagnostics small{color:var(--muted-text);font-size:11px}
 
 .status.waiting_memory{color:var(--warning-text);background:var(--warning-bg);border-color:var(--warning-line)}.status.ready_to_retry{color:var(--success-text);background:var(--success-bg);border-color:var(--success-line)}.processing-report{font-size:12px;color:var(--sub);margin:8px 0 14px}.processing-report summary{cursor:pointer}.processing-report>div{padding:8px 0;line-height:1.6}.notice .text-btn{margin-left:10px}
+
+/* v0.7.2: lightweight, non-intercepting playback feedback and source validation. */
+.source-duration{font-size:12px;line-height:1.5;margin:8px 0;color:var(--sub);overflow-wrap:anywhere}
+.source-duration.invalid{color:var(--error-text)}
+.playback-feedback{position:absolute;z-index:5;top:12px;left:50%;transform:translateX(-50%);max-width:90%;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border-radius:8px;background:rgba(10,12,14,.8);color:#fff;font-size:11px;text-align:center;pointer-events:none}

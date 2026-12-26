@@ -1,6 +1,8 @@
 ﻿# Affiliate Auto Studio
 
-**v0.7.1 — Performance & Recovery Studio**
+**v0.7.2 — Smart Playback Optimization**
+
+Upload video baru (Affiliate/Sharing) maksimal 60 detik; video lama dan hasil render tidak dibatasi. Preview ringan dipilih secara aman saat video dijeda, dengan native preload dan HTTP byte ranges.
 
 Affiliate Auto Studio adalah aplikasi editing video berbasis web lokal untuk mempercepat produksi video vertikal affiliate dan konten umum. Transkripsi, analisis, editing otomatis, dan rendering berjalan pada komputer pengguna tanpa API AI berbayar.
 

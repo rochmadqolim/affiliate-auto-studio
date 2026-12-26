@@ -1,10 +1,11 @@
 import {PositionSurface,useMobileDesign,type PositionTarget,type RegisterPosition} from './MobileDesign'
 import {CompactSlider,ThemedSelect,ToggleSwitch} from './Controls'
-import React, {useEffect, useRef, useState, useCallback} from 'react'
+import React, {useEffect, useRef, useState, useCallback, useLayoutEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
 import {AudioLines, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Clapperboard, CloudOff, Crop, Download, Film, Folder, FolderOpen, HardDrive, History, LoaderCircle, Monitor, Music2, Plus, Scissors, Search, Sparkles, Upload, Video, X, AlertTriangle, Settings2, Pencil, Play, RotateCcw, Captions, Merge, RefreshCw, Trash2, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Image as ImageIcon} from 'lucide-react'
 import {activeWordIndex} from './wordTiming'
+import {checkDuration,durationAllowed,canSwitchProxy,MAX_SOURCE_SECONDS} from './mediaPlayback'
 import './style.css'
 import {VisualStudio} from './VisualStudio'
 import {SubtitleOverlay,type OverlayData} from './SubtitleOverlay'
@@ -33,7 +34,7 @@ type Output={sharing_profile?:SharingProfile;id:string;folder:string;video_filen
 type TranscriptBackup={id:string;created_at:string;revision:number;model:string}
 type Recovery={status:string;message:string;retry:boolean;available_mb:number|null;required_mb:number}
 type ProcessingReport={total_seconds:number;min_available_mb:number|null;stages:{name:string;seconds:number;ok:boolean}[];ok:boolean}
-type Project={recovery?:Recovery;processing_report?:ProcessingReport;preview_variant?:string;smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
+type Project={recovery?:Recovery;processing_report?:ProcessingReport;preview_variant?:string;preview_version?:string;preview_master_version?:string;smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
 type Health={ffmpeg:boolean;models:string[];music:string[];output_dir:string;version:string;default_model?:string}
 const BASE:RenderConfig={style:'Cinematic Editorial',caption_mode:'word',motion:true,auto_zoom:true,music:null,music_volume:10,noise_reduction:false}
 const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,cut_mode:'natural',remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:false,color_treatment:'natural',model:'small-id',vocabulary:'',reference_script:'',hook_text:''}
@@ -145,6 +146,16 @@ function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreat
   const values=isSharing?sharingSettings:settings
   const changeSettings=isSharing?setSharingSettings:setSettings
   const [file,setFile]=useState<File|null>(null)
+  const [durationCheck,setDurationCheck]=useState<{file:File;seconds:number|null}|null>(null)
+  useEffect(()=>{
+    if(!file){setDurationCheck(null);return}
+    const abort=new AbortController()
+    void checkDuration(file,abort.signal).then(seconds=>{if(!abort.signal.aborted)setDurationCheck({file,seconds})})
+    return ()=>abort.abort()
+  },[file])
+  const checked=!!file&&durationCheck?.file===file
+  const seconds=checked?durationCheck.seconds:null
+  const tooLong=checked&&!durationAllowed(seconds)
   const [over,setOver]=useState(false)
   const [advanced,setAdvanced]=useState(false)
   const [script,setScript]=useState(false)
@@ -160,7 +171,7 @@ function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreat
     }else if(!health.models.includes(values.model))changeSettings(s=>({...s,model:best}))
   },[health?.models.join(','),health?.default_model,mode])
   const cutModes=[['off','Off','Pertahankan semua jeda.'],['natural','Natural','Potong jeda panjang, ritme tetap natural.'],['dynamic','Dynamic','Padatkan jeda lebih agresif.']] as const
-  const canSubmit=!!file&&(isSharing||!!settings.product.trim()&&!!settings.problem.trim())&&!working&&health?.ffmpeg!==false
+  const canSubmit=!!file&&checked&&!tooLong&&(isSharing||!!settings.product.trim()&&!!settings.problem.trim())&&!working&&health?.ffmpeg!==false
   return <form onSubmit={e=>{e.preventDefault();if(canSubmit&&file)onCreate(file,values)}} className="new-canvas-form">
     <div className="new-project-scroll canvas-scroll">
       <div className="create-canvas">
@@ -173,10 +184,11 @@ function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreat
           <div className={'drop-zone '+(over?'dragging':'')+(file?' chosen':'')} onDragOver={e=>{e.preventDefault();if(!working)setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);if(!working&&e.dataTransfer.files[0])setFile(e.dataTransfer.files[0])}}>
             <button type="button" className="source-select" disabled={working} onClick={()=>fileInput.current?.click()} aria-label={file?'Ganti source video':'Pilih source video'}>
               <span className="upload-icon">{file?<Film size={28}/>:<Upload size={28}/>}</span>
-              {file?<><strong>{file.name}</strong><span>{(file.size/1024/1024).toFixed(1)} MB · Klik untuk mengganti</span></>:<><strong>Drag &amp; drop video di sini</strong><span>atau klik untuk memilih file</span><small>MP4, MOV, MKV, WEBM · Maksimal 2 GB</small></>}
+              {file?<><strong>{file.name}</strong><span>{(file.size/1024/1024).toFixed(1)} MB · Klik untuk mengganti</span></>:<><strong>Drag &amp; drop video di sini</strong><span>atau klik untuk memilih file</span><small>MP4, MOV, MKV, WEBM · Maksimal 60 detik · 2 GB</small></>}
             </button>
             {file&&<button className="text-btn" type="button" disabled={working} onClick={()=>{setFile(null);if(fileInput.current)fileInput.current.value=''}}><X size={14}/> Hapus pilihan</button>}
           </div>
+          {file&&<div className={'source-duration '+(tooLong?'invalid':'')} role={tooLong?'alert':'status'}>{!checked?'Memeriksa durasi video…':tooLong?'Durasi '+seconds+' detik melebihi batas '+MAX_SOURCE_SECONDS+' detik. Pilih video yang lebih pendek.':seconds===null?'Durasi akan diverifikasi di laptop (maks. 60 detik).':'Durasi '+Number(seconds.toFixed(3))+' detik · Maksimal 60 detik'}</div>}
           <div className="canvas-spec"><Monitor size={15}/><small>1080 × 1920 · 30 FPS</small><span className="aspect">9:16</span></div>
         </section>
         <section className="panel brief-panel" aria-labelledby="brief-heading">
@@ -295,14 +307,45 @@ function App(){
   const approved=p&&p.approved_revision===p.revision&&p.cues.length>0
   const isBusy=!!p&&busy(p)
   const initialBusy=isBusy&&!!p&&!p.cues.length&&['prepare','transcribe'].includes(p.stage)
-  // Pin the media variant for a playback session. A newly generated proxy must
-  // never change the byte representation during an HTTP Range request.
-  const previewSelection=useRef<{id:string;variant:string}|null>(null)
-  const previousHistoryOpen=useRef(historyOpen)
+  // A URL pins a byte representation. Prefer a completed lightweight
+  // proxy only at a safe pause; never change the source mid-play or mid-seek.
+  const previewSelection=useRef<{id:string;variant:string;version?:string;failed?:boolean}|null>(null)
+  const [,mediaChanged]=useState(0)
+  const signalMedia=()=>mediaChanged(n=>n+1)
+  const [buffering,setBuffering]=useState(false)
+  const [playbackError,setPlaybackError]=useState(false)
+  const [pageVisible,setPageVisible]=useState(()=>document.visibilityState==='visible')
+  useEffect(()=>{
+    const change=()=>setPageVisible(document.visibilityState==='visible')
+    document.addEventListener('visibilitychange',change)
+    return ()=>document.removeEventListener('visibilitychange',change)
+  },[])
+  const videoVisible=pageVisible&&!historyOpen&&canvasMode==='video'&&!initialBusy&&!deletingActive
+  const saveData=(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData
   if(!p||!p.has_preview||initialBusy)previewSelection.current=null
-  else if(previewSelection.current?.id!==p.id||(previousHistoryOpen.current&&!historyOpen))previewSelection.current={id:p.id,variant:p.preview_variant??'prepared.mp4'}
-  previousHistoryOpen.current=historyOpen
+  else if(previewSelection.current?.id!==p.id)previewSelection.current={id:p.id,variant:p.preview_variant??'prepared.mp4',version:p.preview_version}
   const previewVariant=previewSelection.current?.variant??'prepared.mp4'
+  const previewVersion=previewSelection.current?.version
+  const previewSrc=p?'/api/projects/'+p.id+'/preview?variant='+encodeURIComponent(previewVariant)+(previewVersion?'&version='+encodeURIComponent(previewVersion):''):''
+  const mediaSrc=videoCoverPreview||(activeOutput&&p?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':previewSrc)
+  useEffect(()=>{setPlaybackError(false);setBuffering(false)},[mediaSrc])
+  useLayoutEffect(()=>{
+    const selection=previewSelection.current,video=videoRef.current
+    if(!p||!selection||!video||!p.preview_variant)return
+    if(!canSwitchProxy({current:selection.variant,preferred:p.preview_variant,failed:!!selection.failed,visible:videoVisible,paused:video.paused,seeking:video.seeking,ready:video.readyState>=1,blocked:!!(activeOutput||videoCoverPreview||hookPreviewRef.current||pendingSeek.current!==null||dragging||moveMode||deleteOpen||videoPlaying)}))return
+    pendingSeek.current=video.currentTime
+    previewSelection.current={id:p.id,variant:p.preview_variant,version:p.preview_version}
+    signalMedia()
+  })
+  const handlePlaybackError=()=>{
+    if(deletingActive)return
+    const selection=previewSelection.current
+    if(p&&selection&&selection.variant!=='prepared.mp4'&&!activeOutput&&!videoCoverPreview){
+      pendingSeek.current=pendingSeek.current??currentTime
+      previewSelection.current={id:p.id,variant:'prepared.mp4',version:p.preview_master_version,failed:true}
+      signalMedia()
+    }else{setPlaybackError(true);setBuffering(false)}
+  }
 
   useEffect(()=>{if(tab==='design'&&p?.has_preview&&!isBusy)setDesignProject(p.id)},[tab,p?.id,p?.has_preview,isBusy])
   const colorLocked=p?.smart_color?.locked??!!p?.settings.warm_grade
@@ -383,6 +426,10 @@ function App(){
     const generation=++chooseGeneration.current
     if(id){try{await storageApi('/projects/'+id+'/lease','POST')}catch(e){notify('error',String(e));void refresh();void refreshStorage();return}}
     if(generation!==chooseGeneration.current)return
+    // Explicitly reopening the project starts a fresh preview session.
+    previewSelection.current=null
+    setPlaybackError(false);setBuffering(false)
+    if(id===selected){const video=videoRef.current;if(video){video.pause();video.load()}}
     setHistoryOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null
   }
   useEffect(()=>{
@@ -461,7 +508,7 @@ function App(){
     const next=await api<Project>('/projects/'+p.id+'/render-color',{...payload({revision,color_treatment:draftColor}),method:'PUT'})
     setColorChoice(null);return next
   },'Warna diterapkan. Approval subtitle tetap sama.')
-  const seek=(t:number)=>{setCanvasMode('video');stopHookPreview();if(activeOutput){pendingSeek.current=t;setCurrentTime(t);setActiveOutput(null)}else if(videoRef.current){videoRef.current.currentTime=t;setCurrentTime(t)}}
+  const seek=(t:number)=>{setCanvasMode('video');stopHookPreview();if(activeOutput){pendingSeek.current=t;setCurrentTime(t);setActiveOutput(null)}else if(videoRef.current){if(videoRef.current.readyState===0||pendingSeek.current!==null)pendingSeek.current=t;else videoRef.current.currentTime=t;setCurrentTime(t)}}
   const chooseHook=(index:number|null)=>p&&action(()=>api<Project>('/projects/'+p.id+'/opening-hook',{...payload({revision,cue_index:index}),method:'PUT'}),index===null?'Opening hook dinonaktifkan.':'Opening hook tersimpan.')
   const previewHook=(clip:HookCandidate)=>{
     setCanvasMode('video')
@@ -553,7 +600,8 @@ function App(){
                 {mobileDesign&&moveMode&&positionTargets[canvasMode].length>1&&<select aria-label="Drag target" value={Math.min(targetIndex,positionTargets[canvasMode].length-1)} disabled={dragging} onChange={e=>setTargetIndex(+e.target.value)}>{positionTargets[canvasMode].map((t,i)=><option key={i} value={i}>{t.label}</option>)}</select>}
                 <button type="button" className="secondary preview-info-trigger" disabled={dragging||moveMode} aria-expanded={previewInfo} aria-controls="preview-information" onClick={()=>setPreviewInfo(v=>!v)}>Info <ChevronDown size={12} className={previewInfo?'rotated':''}/></button>
               </div>}
-              <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(videoCoverPreview||activeOutput?.id||'preview')} ref={videoRef} controls playsInline preload="metadata" onPlay={()=>setVideoPlaying(true)} onPause={()=>setVideoPlaying(false)} onEnded={()=>setVideoPlaying(false)} onEmptied={()=>setVideoPlaying(false)} style={{filter:activeOutput||videoCoverPreview?'none':colorPreview}} src={videoCoverPreview|| (activeOutput?'/api/projects/'+p.id+'/outputs/'+activeOutput.id+'/video':'/api/projects/'+p.id+'/preview?variant='+encodeURIComponent(previewVariant))} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=pendingSeek.current;pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}}} onTimeUpdate={e=>{if(!activeOutput&&!videoCoverPreview){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview()}}/>
+              <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(videoCoverPreview||activeOutput?.id||'preview')} ref={videoRef} controls playsInline preload={videoVisible&&!saveData?'auto':'metadata'} onPlay={()=>{setVideoPlaying(true);setPlaybackError(false);if((videoRef.current?.readyState??0)<3)setBuffering(true)}} onPause={()=>{setVideoPlaying(false);setBuffering(false);signalMedia()}} onEnded={()=>{setVideoPlaying(false);setBuffering(false);signalMedia()}} onEmptied={()=>setVideoPlaying(false)} onWaiting={e=>{if(!e.currentTarget.paused)setBuffering(true)}} onStalled={e=>{if(!e.currentTarget.paused&&e.currentTarget.readyState<3)setBuffering(true)}} onPlaying={()=>{setBuffering(false);setPlaybackError(false)}} onCanPlay={()=>setBuffering(false)} onError={handlePlaybackError} style={{filter:activeOutput||videoCoverPreview?'none':colorPreview}} src={mediaSrc} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=Math.min(pendingSeek.current,e.currentTarget.duration||pendingSeek.current);pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}signalMedia()}} onTimeUpdate={e=>{if(!activeOutput&&!videoCoverPreview&&pendingSeek.current===null){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview();signalMedia()}}/>
+                {videoVisible&&(buffering||playbackError)&&<div className="playback-feedback" role="status">{buffering?<><LoaderCircle className="spin" size={15}/> Memuat video…</>:<>Preview tidak tersedia. Buka ulang project.</>}</div>}
                 {!videoCoverPreview&&!activeOutput&&!dirty&&!configDirty&&readyOverlay&&<SubtitleOverlay key={p.id} ass={readyOverlay.ass} videoRef={videoRef}/>}
                 {!videoCoverPreview&&!activeOutput&&(dirty||configDirty||!readyOverlay)&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}
                 {canvasMode==='cover'&&coverPicture&&<img className="canvas-cover" src={coverPicture} alt="Preview thumbnail"/>}

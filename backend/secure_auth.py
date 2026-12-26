@@ -136,7 +136,7 @@ def page(title, content, status=200):
         headers={"Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 def login_page(message="", status=200):
     msg = f'<p class="error" role="alert">{html.escape(message)}</p>' if message else ""
-    return page("Secure Access", f"""<p>Masukkan passcode 6 digit yang tampil di terminal laptop.</p>{msg}<form method="post" action="/auth/login"><label for="pin">Passcode</label><input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{{6}}" minlength="6" maxlength="6" required autocomplete="off"><label><input type="checkbox" name="remember" value="1" checked> Ingat perangkat ini (hingga server restart)</label><button type="submit">Buka Studio</button></form><p><small>v0.7.1 · Secure Access</small></p>""", status)
+    return page("Secure Access", f"""<p>Masukkan passcode 6 digit yang tampil di terminal laptop.</p>{msg}<form method="post" action="/auth/login"><label for="pin">Passcode</label><input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{{6}}" minlength="6" maxlength="6" required autocomplete="off"><label><input type="checkbox" name="remember" value="1" checked> Ingat perangkat ini (hingga server restart)</label><button type="submit">Buka Studio</button></form><p><small>v0.7.2 · Secure Access</small></p>""", status)
 def account_page():
     return page("Secure Access", """<p>Kelola sesi perangkat yang sedang terhubung.</p><a class="action" href="/">Kembali ke Studio</a><form method="post" action="/auth/logout"><button class="secondary">Keluar dari perangkat ini</button></form><form method="post" action="/auth/logout-all"><button class="danger">Keluar dari semua perangkat</button></form><p><small>Passcode baru dibuat saat server direstart. Seluruh sesi lama dicabut. Ingat perangkat berlaku hingga restart atau kedaluwarsa (maks. 14 hari, idle 7 hari).</small></p>""")
 def error(message,status):
@@ -159,10 +159,16 @@ class SecureAccess:
             if scope["type"]=="websocket": await send({"type":"websocket.close","code":1008})
             return
         request = Request(scope, receive)
+        media_cache_allowed=False
         async def secure_send(message):
             if message["type"]=="http.response.start":
                 headers=[(k,v) for k,v in message.get("headers",[]) if k.lower() not in (b"cache-control",b"x-frame-options",b"x-content-type-options",b"referrer-policy")]
-                headers.extend([(b"cache-control",b"no-store"),(b"x-frame-options",b"DENY"),(b"x-content-type-options",b"nosniff"),(b"referrer-policy",b"same-origin")])
+                # Only the authenticated streaming routes may revalidate a
+                # private cache. Login, API data, errors and downloads stay no-store.
+                cache=b"no-store"
+                if media_cache_allowed and message.get("status") in (200,206,304) and (b"cache-control",b"private, no-cache, must-revalidate") in message.get("headers",[]):
+                    cache=b"private, no-cache, must-revalidate"
+                headers.extend([(b"cache-control",cache),(b"x-frame-options",b"DENY"),(b"x-content-type-options",b"nosniff"),(b"referrer-policy",b"same-origin")])
                 message={**message,"headers":headers}
             await send(message)
         async def respond(response): await response(scope,receive,secure_send)
@@ -203,6 +209,8 @@ class SecureAccess:
             if method in ("GET","HEAD") and path in ("/","/auth/login","/auth/account"):
                 return await respond(login_page())
             return await respond(error("Sesi belum login atau berakhir.",401))
+        media_cache_allowed=(method in ("GET","HEAD") and re.fullmatch(
+            r"/api/projects/[a-f0-9]{32}/(?:preview|outputs/[^/]+/video)",path) is not None)
         if path=="/auth/account" and method=="GET":return await respond(account_page())
         if path=="/auth/login" and method=="GET":return await respond(RedirectResponse("/",303))
         if path in ("/auth/logout","/auth/logout-all") and method=="POST":

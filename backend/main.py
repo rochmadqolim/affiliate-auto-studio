@@ -15,6 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, get_preview, preview_path
 from engine import resources
+from engine.upload_validation import validate_source, InvalidSource
+from backend.media_stream import stream_video, media_version
 from engine.transcription_intelligence import integrate_span
 from backend import transcription_memory as memory, release_history, processing_recovery as recovery
 from tools import backup_management
@@ -217,12 +219,17 @@ def public(p:dict, available_ram=None, preview_width=None)->dict:
     d.pop("learning_baseline",None)
     d.pop("publishing",None)  # dedicated API; avoid polling caption drafts
     prepared=folder(p["id"])/"prepared.mp4"
-    d["has_preview"]=prepared.is_file()
+    d["has_preview"]=recovery.file_ok(prepared)
     if d["has_preview"]:
         try:
             # The frontend pins this representation for its current playback session.
-            d["preview_variant"]=get_preview(prepared,resources.profile().preview_width if preview_width is None else preview_width).name
-        except OSError:d["preview_variant"]="prepared.mp4"
+            width=resources.profile().preview_width if preview_width is None else preview_width
+            chosen=get_preview(prepared,width or 540)
+            d["preview_variant"]=chosen.name
+            d["preview_version"]=media_version(chosen)
+            d["preview_master_version"]=media_version(prepared)
+        except OSError:
+            d["preview_variant"]="prepared.mp4"
     if recovery.memory_stage(p):
         available=resources.memory_bytes()[1] if available_ram is None else available_ram
         state=recovery.projection(p,folder(p["id"]),available)
@@ -596,12 +603,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.7.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.7.2 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.7.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.7.2",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -741,7 +748,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.7.1","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.7.2","resource":resources.report(),"default_model":recommended_model()}
 
 @app.get("/api/projects")
 def list_projects():
@@ -802,6 +809,8 @@ def store_upload(s,video,ext):
                 dst.write(chunk)
             if size==0:
                 raise HTTPException(400,"Video kosong.")
+        try:validate_source(f/name)
+        except InvalidSource as exc:raise HTTPException(422,str(exc)) from exc
     except Exception:
         if f.exists():shutil.rmtree(f)
         STORAGE.release(pid)
@@ -929,16 +938,15 @@ def history_thumbnail(pid:str):
         return Response(raw,media_type="image/jpeg",headers={"Cache-Control":"private, max-age=120"})
     except Exception:raise HTTPException(404,"Thumbnail belum tersedia.")
 
-@app.get("/api/projects/{pid}/preview")
-def preview(pid:str,variant:str|None=None):
+@app.api_route("/api/projects/{pid}/preview",methods=["GET","HEAD"])
+def preview(pid:str,request:Request,variant:str|None=None,version:str|None=None):
     get(pid); path=folder(pid)/"prepared.mp4"
     if not recovery.file_ok(path): raise HTTPException(404,"Preview belum tersedia.")
-    if variant is None:chosen=get_preview(path,resources.profile().preview_width)
-    elif variant=="prepared.mp4":chosen=path
+    if variant is None or variant=="prepared.mp4":chosen=path
     else:
         chosen=next((candidate for w in (480,540) if (candidate:=preview_path(path,w)).name==variant and recovery.file_ok(candidate)),None)
         if chosen is None:raise HTTPException(404,"Preview ringan tidak tersedia; buka ulang project.")
-    return FileResponse(chosen,media_type="video/mp4")
+    return stream_video(chosen,request,version)
 
 @app.get("/api/projects/{pid}/subtitles/{kind}")
 def subtitles_file(pid:str,kind:Literal["original","reviewed"]):
@@ -1203,9 +1211,9 @@ def output_file(record,kind):
 def output_path(pid,oid):
     return output_file(output_record(pid,oid),"video").parent
 
-@app.get("/api/projects/{pid}/outputs/{oid}/video")
-def output_video(pid:str,oid:str):
-    return FileResponse(output_file(output_record(pid,oid),"video"),media_type="video/mp4")
+@app.api_route("/api/projects/{pid}/outputs/{oid}/video",methods=["GET","HEAD"])
+def output_video(pid:str,oid:str,request:Request):
+    return stream_video(output_file(output_record(pid,oid),"video"),request)
 
 @app.get("/api/projects/{pid}/outputs/{oid}/download")
 def output_download(pid:str,oid:str):

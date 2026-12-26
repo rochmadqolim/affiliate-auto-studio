@@ -1,5 +1,9 @@
 # Release history
 
+## v0.7.2 — Smart Playback Optimization
+- Native preload untuk preview aktif, streaming MP4 byte-range, cache private dan indikator buffering. Proxy ringan yang sudah siap digunakan otomatis saat video dijeda, tanpa mengganggu seek atau hook.
+- Upload sumber baru Affiliate dan Sharing maksimal 60 detik, diperiksa lewat metadata browser dan diverifikasi FFprobe sebelum antrean. Format yang tidak didukung browser divalidasi di server; project lama dan durasi render final tetap bebas batas baru.
+
 ## v0.7.1 — Performance & Recovery Studio
 - Validasi RAM sebelum preprocessing dan sebelum inferensi; status Menunggu RAM / Siap dicoba lagi menggunakan RAM terkini, termasuk project lama.
 - Retry manual dari checkpoint video/subtitle yang tervalidasi, tanpa upload ulang; error lama tidak ditampilkan sebagai kondisi terkini.
