@@ -22,18 +22,17 @@ The existing origin is retained. If there is no origin because this is a *new in
 
 Optionally create a GitHub Release from the immutable v0.6.1 tag (Releases > Draft a new release > choose existing tag). The updater fetches stable Git tags, so the GitHub Releases UI is optional. It does not use paid APIs or require credentials to fetch a public repo. Publishing commits or releases still requires maintainer authorization.
 
-## Fresh installation for new users (after v0.6.1 is published)
+## Fresh installation for new users (after v0.9.3 is published)
 
 Clone the exact stable tag into a **new** folder, not over any existing project:
 ```powershell
-git clone --depth 1 --branch v0.6.1 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+git clone --branch v0.9.3 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
 cd AffiliateAutoStudio
 git switch -c main
-if (-not (Test-Path .env.aas)) { Copy-Item .env.example .env.aas }
 .\setup.bat
 .\start.bat
 ```
-Prerequisites follow setup.bat/README: Git, compatible Python (3.12 recommended), Node.js, FFmpeg/ffprobe. Setup installs dependencies/builds frontend and offers model download; the existing production dist and offline operations remain supported. The example config defaults to localhost, auth enabled, no LAN IP. Customize local .env.aas for trusted LAN only as documented; never commit it. The shallow checkout minimizes the initial history download and starts on local main at the stable tag, not detached HEAD. It does not erase or sanitize remote history. Subsequent releases are fetched by updater.
+Prerequisites: Git, compatible Python (3.12 recommended), FFmpeg/ffprobe with ass and libx264. Standard setup reuses the tracked production dist, installs missing/incompatible Python dependencies, downloads Small-ID if not ready, and creates .env.aas only if absent. Node.js/npm is only needed for `setup.bat --dev`, which installs frontend dependencies and builds validated production assets. Stop Studio before setup/update. Runtime files remain private and are preserved. The example config defaults to localhost, auth enabled, no LAN IP. Subsequent releases are fetched by the updater.
 
 **Existing users other than the maintainer with tracked-runtime v0.6.0 clones:** do not blindly pull the first cleanup commit because Git may remove old tracked runtime paths. Do not run maintainer migration on each clone to invent independent v0.6.1 commits. A separate in-place adoption procedure would be required; use a new folder/clean clone until such a procedure is available. Preserve existing project/model/DB/local config folders.
 

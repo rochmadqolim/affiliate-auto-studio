@@ -1,6 +1,8 @@
 ﻿# Affiliate Auto Studio
 
-**v0.9.2 — Live Cover Preview**
+**v0.9.3 — First Run Setup Improvement**
+
+Standard Setup kini otomatis menyiapkan Python dependency dan Small-ID serta memakai frontend production yang sudah tersedia (tanpa Node.js/npm). Developer Setup tersedia melalui `setup.bat --dev`. Konfigurasi, model dan project existing tetap dipertahankan.
 
 Pada Design > Cover > Video Cover, pilih **Full Video Preview** setelah Include Cover aktif dan desain tersimpan. Preview pendek FFmpeg tetap tersedia melalui **Preview Video Cover**. Full preview memakai kembali video prepared/proxy, dengan layer gambar di browser; tidak membuat MP4 baru. Static/Motion menambah prefix hening, Overlay memakai waktu video asli. Perubahan tersimpan diperbarui otomatis saat preview penuh aktif, tanpa autoplay. Gunakan kontrol timeline, play/pause, mute dan tombol keluar. Jika browser membatasi playback otomatis setelah prefix, tekan Play kembali untuk melanjutkan. Preview inline tidak menampilkan seluruh treatment final (render final tetap FFmpeg), dan perlu diuji pada perangkat/mobile aktual.
 
@@ -98,41 +100,44 @@ README ini tidak menyatakan hardware tertentu telah lolos benchmark. Kebutuhan a
 
 Dependency sistem:
 
-- Python **3.10–3.14** diterima `setup.bat`. Script memprioritaskan `py -3.14`, lalu `python`; pesan setup merekomendasikan Python 3.14. Instalasi package tetap bergantung pada wheel yang tersedia untuk interpreter/platform.
-- Node.js **20 atau lebih baru** lolos pemeriksaan script; pesan setup menyarankan Node.js 22 atau 24 LTS.
-- npm dan `frontend/package-lock.json` untuk `npm ci`.
+- Python **3.10–3.14** (64-bit; 3.12 disarankan untuk instalasi baru). Ketersediaan wheel bergantung pada interpreter/platform. Environment kompatibel yang sudah ada dipakai kembali.
 - FFmpeg full build, `ffprobe`, filter `ass`/libass, serta encoder `libx264`.
-- Browser modern. Tesseract 5 diperlukan hanya untuk OCR Smart Thumbnail.
+- Browser modern. Tesseract 5 hanya diperlukan untuk OCR Smart Thumbnail.
+- **Khusus Developer Setup:** Node.js 20+ (22/24 LTS disarankan), npm, dan `frontend/package-lock.json`. Standard Setup tidak membutuhkan Node.js/npm.
 
-Beberapa bagian engine lintas platform, tetapi script instalasi dan deteksi LAN otomatis ditujukan untuk Windows. Instalasi Linux/macOS tidak dinyatakan telah teruji di sini.
+Beberapa bagian engine lintas platform, tetapi script instalasi dan deteksi LAN otomatis ditujukan untuk Windows.
 
 ## 5. Instalasi
 
-Jalankan PowerShell dari root project yang sudah diekstrak atau di-checkout. Gunakan lokasi dengan izin tulis. Instal Python, Node.js/npm, serta FFmpeg terlebih dahulu dan buka terminal baru setelah instalasi.
-
-### Persiapan dependency
+Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.9.3 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
 
 ```powershell
-python --version
-node --version
-npm --version
-ffmpeg -version
-ffprobe -version
-```
-
-Jika menggunakan Python Launcher, periksa juga `py -3.14 --version`. Setup memeriksa keberadaan filter `ass` dan encoder `libx264`.
-
-### Setup aplikasi
-
-**Catatan implementasi:** `setup.bat` membuat `.venv`, menjalankan `npm ci` dan build frontend, tetapi saat ini belum memasang `requirements.txt`. Pasang dependency Python secara eksplisit sebelum menyetujui download model.
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+git clone --branch v0.9.3 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+cd AffiliateAutoStudio
+git switch -c main
 .\setup.bat
+.\start.bat
 ```
 
-Untuk Python 3.14 melalui launcher, ganti perintah pertama dengan `py -3.14 -m venv .venv`. Jangan menimpa environment yang sedang dipakai server. Saat setup menawarkan download Small-ID, pilih sesuai kebutuhan; model juga dapat diunduh terpisah.
+Jika sudah berada di folder repository, cukup jalankan `.\setup.bat`. Hentikan Studio sebelum setup.
+
+### Standard Setup (default)
+
+- Validasi Python, FFmpeg/ffprobe, filter `ass`, encoder `libx264`, dan file production frontend.
+- Buat `.venv` bila belum ada; gunakan kembali environment yang kompatibel. Pasang dependency dari requirements hanya bila belum sesuai, tanpa meminta pip upgrade rutin.
+- Unduh Small-ID INT8 otomatis bila belum siap; gunakan model existing tanpa download ulang.
+- Buat `.env.aas` dari default lokal hanya bila belum ada. Tidak mengubah database, project, output, backup, atau konfigurasi existing.
+- Tidak menjalankan npm, tidak menghapus node_modules, dan tidak mengubah `frontend/dist`. Internet diperlukan untuk dependency/model yang belum tersedia.
+
+Jalankan ulang perintah yang sama setelah memperbaiki error. Jika .venv rusak, hentikan Studio dan pindahkan .venv ke folder cadangan secara manual sebelum menjalankan setup kembali. Jika dist hilang, pulihkan file release yang sesuai atau gunakan mode developer.
+
+### Developer Setup (opsional)
+
+```powershell
+.\setup.bat --dev
+```
+
+Menjalankan instalasi dependency frontend terkunci (`npm ci`) dan build TypeScript/Vite ke folder staging. Setelah dist baru terverifikasi, asset dipublikasikan dan index diperbarui terakhir tanpa menghapus asset lama. Developer perlu meninjau dan commit perubahan dist bila membuat release. Standard Setup tetap tidak mengubah source/frontend build.
 
 ### Download model dan fitur opsional
 
@@ -157,7 +162,7 @@ Script Sharing memasang `opencv-python-headless==4.10.0.84` jika OpenCV belum te
 
 Tidak diperlukan token layanan AI. Untuk penggunaan pada komputer sendiri, gunakan `--mode local`. Pengaturan persisten jaringan tersedia pada `.env.aas`.
 
-Jika memakai `AAS_DATA_DIR` khusus, tetapkan juga `AAS_MODELS_DIR` secara eksplisit saat download dan startup. Default downloader Whisper adalah `models/` pada root repository, sedangkan default backend adalah `models/` di direktori data.
+Standard Setup mengikuti `AAS_MODELS_DIR` atau `AAS_DATA_DIR/models` (default root/models), sama seperti backend. Jika menjalankan download-model.bat secara terpisah dengan direktori data khusus, tetapkan AAS_MODELS_DIR secara eksplisit.
 
 ## 6. Menjalankan Aplikasi
 
@@ -433,10 +438,10 @@ Untuk rollback, hentikan server lalu kembalikan source, build, dan dependency da
 
 | Gejala | Pemeriksaan dan tindakan |
 | --- | --- |
-| Python tidak dikenali | Pastikan Python 3.10–3.14 tersedia. Setup mencoba `py -3.14`, lalu `python`; periksa interpreter yang dipakai. |
-| `ModuleNotFoundError`/download model saat setup gagal | Jalankan `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`, lalu ulangi tahap gagal. Setup belum memasang requirements otomatis. |
+| Python tidak dikenali | Pastikan Python 3.10–3.14 tersedia. Setup memakai .venv yang sudah tersedia; instalasi baru mencoba `py -3.12`, lalu `python` dan launcher versi lain. |
+| `ModuleNotFoundError`/download model saat setup gagal | Jalankan ulang `.\setup.bat` setelah memperbaiki koneksi, ruang disk, atau kompatibilitas Python. Setup otomatis memasang dependency yang belum sesuai. |
 | Wheel package tidak tersedia | Periksa kompatibilitas interpreter/platform pada pesan pip. Buat environment terpisah memakai versi Python lain dalam rentang yang diterima; hentikan server sebelum mengganti environment. |
-| npm/build gagal | Periksa Node.js/npm; jalankan `npm ci` dan `npm run build` dari `frontend/`. Download membutuhkan internet. |
+| npm/build gagal (developer) | Periksa Node.js/npm; jalankan `npm ci` dan `npm run build` dari `frontend/`. Download membutuhkan internet. |
 | Frontend belum dibangun | Pastikan build menghasilkan `frontend/dist/index.html`. |
 | FFmpeg/ffprobe/filter subtitle hilang | Periksa PATH, `ass`/libass, dan `libx264`. Buka terminal baru setelah instalasi. |
 | Model Whisper belum tersedia | Download model saat online dan cocokkan `AAS_MODELS_DIR`. Periksa tiga file wajib serta subfolder `ct2-int8` Small-ID. |

@@ -1,5 +1,10 @@
 # Release history
 
+## v0.9.3 — First Run Setup Improvement
+- Standard Setup memakai production dist yang sudah tersedia; npm/Node.js tidak wajib. Memvalidasi Python, FFmpeg/ffprobe, ass/libx264, dan frontend; menyiapkan dependency Python serta model small-id otomatis.
+- Pengulangan setup mempertahankan environment kompatibel, dependency sesuai, model siap, konfigurasi lokal dan seluruh data project. Setup berhenti jika Studio berjalan atau prerequisite gagal; tidak memasang aplikasi sistem otomatis.
+- Developer Setup (`setup.bat --dev`) menjalankan npm ci dan build frontend ke staging, memvalidasi sebelum publikasi dan mempertahankan asset lama. Tidak ada perubahan dependency, schema, fitur editing atau production UI dari v0.9.2.
+
 ## v0.9.2 — Live Cover Preview
 - Tambahkan Full Video Preview pada Video Cover, sambil mempertahankan tombol Preview Video Cover pendek FFmpeg existing. Satu video prepared/proxy yang sama; komposisi still/layer pada browser tanpa encoding ulang seluruh video.
 - Static/Motion memiliki prefix hening sesuai durasi, Fade melarut ke frame pertama; Overlay tidak menggeser durasi maupun subtitle. Seek timeline diterjemahkan ke waktu video asli agar karaoke tetap sinkron.
