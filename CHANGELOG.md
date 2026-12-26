@@ -1,5 +1,10 @@
 # Release history
 
+## v0.9.0 — Device & Session Management
+- Ikon perangkat dan indikator jumlah sesi pada header, modal responsive dengan perangkat, browser, IP koneksi dan terakhir aktif. Secure Access tetap dapat diakses.
+- Default 3 sesi browser, batas lokal 1–5. Login baru saat penuh ditolak tanpa menendang sesi yang sudah terhubung. Browser yang sudah login memakai slot yang sama.
+- Disconnect manual dengan konfirmasi; penurunan batas di bawah sesi terpakai ditolak. Passcode per startup, rate limit, logout dan aturan jaringan existing dipertahankan. Metadata minimum terpisah dari tabel sesi lama untuk kompatibilitas rollback.
+
 ## v0.8.0 — Content Overview Studio
 - Tab Overview dalam Project History (Projects tetap default), tanpa menu baru; sorting, pin/unpin, penghapusan, dan Auto Cleanup tidak berubah.
 - Statistik Draft aktif, Konten Selesai (render pertama per project), Total Render, render ulang dan rata-rata harian; filter periode kalender dan mode, tren dan distribusi framework.

@@ -35,7 +35,7 @@ from starlette.background import BackgroundTask
 from engine.model_catalog import ModelName, MODELS_CATALOG, DEFAULT_MODEL, model_path, model_ready
 
 from backend.daily_logging import LOG, configure, measured
-from backend.secure_auth import SecureAccess
+from backend.secure_auth import SecureAccess, SessionError, COOKIE, store as auth_store
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA=Path(os.getenv("AAS_DATA_DIR",str(ROOT))).resolve()
@@ -608,12 +608,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.8.0 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.9.0 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.8.0",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.9.0",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -753,7 +753,32 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.8.0","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.9.0","resource":resources.report(),"default_model":recommended_model()}
+
+class SessionLimit(BaseModel):
+    limit:int=Field(ge=1,le=5,strict=True)
+
+def session_operation(request:Request, method:str, *args):
+    auth=auth_store()
+    if auth is None:raise HTTPException(503,"Secure Access belum tersedia.")
+    if method!="devices" and request.headers.get("origin")!="http://"+request.headers.get("host","").lower():
+        raise HTTPException(403,"Origin Device Management tidak diizinkan.")
+    try:return getattr(auth,method)(request.cookies.get(COOKIE,""),*args)
+    except SessionError as exc:raise HTTPException(exc.status,exc.detail) from exc
+
+@app.get("/api/devices")
+def device_sessions(request:Request,details:bool=False):
+    return session_operation(request,"devices",details)
+
+@app.put("/api/devices/limit")
+def device_limit(request:Request,body:SessionLimit):
+    return session_operation(request,"set_limit",body.limit)
+
+@app.delete("/api/devices/{public_id}")
+def disconnect_device(request:Request,public_id:str):
+    if not re.fullmatch(r"[a-f0-9]{32}",public_id):
+        raise HTTPException(404,"Sesi perangkat sudah tidak tersedia.")
+    return session_operation(request,"disconnect",public_id)
 
 @app.get("/api/content-overview")
 def content_overview(period:Literal["day","week","month","year"]="month",

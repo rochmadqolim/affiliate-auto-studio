@@ -1,6 +1,7 @@
 """Per-startup passcode, hashed sessions and an outer request gate."""
 from __future__ import annotations
 import hashlib
+import ipaddress
 import hmac
 import os
 import html
@@ -24,6 +25,9 @@ ROUNDS = 600_000
 MAX_TRIES = 5
 GLOBAL_TRIES = 15
 WINDOW = 900
+DEFAULT_SESSION_LIMIT = 3
+MAX_SESSION_LIMIT = 5
+ACTIVE_SECONDS = 120
 PIN_RE = re.compile(r"[0-9]{6}\Z")
 AUTH = None
 
@@ -34,6 +38,51 @@ def hash_pin(pin, salt):
     return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, ROUNDS)
 def token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
+
+class SessionError(Exception):
+    def __init__(self, status, detail):
+        self.status, self.detail = status, detail
+        super().__init__(detail)
+
+
+def device_description(user_agent="", ipad_hint=False):
+    """Approximate display labels only; never used as an authentication factor."""
+    ua = user_agent[:1024].lower()
+    if "ipad" in ua or (ipad_hint and "macintosh" in ua):
+        device = "iPad"
+    elif "iphone" in ua or "ipod" in ua:
+        device = "iPhone"
+    elif "android" in ua:
+        device = "Android"
+    elif "windows" in ua:
+        device = "Windows"
+    elif "macintosh" in ua or "mac os" in ua:
+        device = "Mac / iPad"
+    elif "linux" in ua:
+        device = "Linux"
+    else:
+        device = "Perangkat tidak diketahui"
+    if any(x in ua for x in ("edg/", "edgios/", "edga/")):
+        browser = "Edge"
+    elif "opr/" in ua or "opios/" in ua:
+        browser = "Opera"
+    elif "chrome/" in ua or "crios/" in ua:
+        browser = "Chrome"
+    elif "firefox/" in ua or "fxios/" in ua:
+        browser = "Firefox"
+    elif "safari/" in ua:
+        browser = "Safari"
+    else:
+        browser = "Browser tidak diketahui"
+    return device, browser
+
+
+def network_ip(client):
+    try:
+        return str(ipaddress.IPv4Address(client))
+    except (ValueError, TypeError):
+        return ""
+
 
 class AuthStore:
     def __init__(self, path):
@@ -48,7 +97,22 @@ class AuthStore:
             CREATE TABLE IF NOT EXISTS secret (id INTEGER PRIMARY KEY CHECK(id=1), salt BLOB NOT NULL, digest BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires INTEGER NOT NULL, seen INTEGER NOT NULL, idle INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS failures (client TEXT NOT NULL, at INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS session_devices (
+                token TEXT PRIMARY KEY, public_id TEXT NOT NULL UNIQUE,
+                device TEXT NOT NULL, browser TEXT NOT NULL, ip TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS device_policy (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                max_sessions INTEGER NOT NULL CHECK(max_sessions BETWEEN 1 AND 5)
+            );
+            INSERT OR IGNORE INTO device_policy VALUES(1,3);
             """)
+            # The old sessions table must retain its four-column shape for
+            # v0.8.0 rollback. Import metadata-only rows for valid old sessions.
+            self._prune(db, int(time.time()))
+            db.execute("""INSERT OR IGNORE INTO session_devices(token,public_id,device,browser,ip)
+                SELECT token,lower(hex(randomblob(16))), 'Perangkat tidak diketahui',
+                       'Browser tidak diketahui','' FROM sessions""")
         if os.name != "nt": self.path.chmod(0o600)
     @contextmanager
     def db(self):
@@ -66,6 +130,7 @@ class AuthStore:
         with self.lock, self.db() as db:
             db.execute("INSERT OR REPLACE INTO secret VALUES (1,?,?)", (salt, hash_pin(pin, salt)))
             db.execute("DELETE FROM sessions")
+            db.execute("DELETE FROM session_devices")
             db.execute("DELETE FROM failures")
     def rotate_pin(self):
         """Create a different random PIN and revoke every session atomically.
@@ -86,13 +151,43 @@ class AuthStore:
             salt = secrets.token_bytes(32)
             db.execute("INSERT OR REPLACE INTO secret VALUES (1,?,?)", (salt, hash_pin(pin, salt)))
             db.execute("DELETE FROM sessions")
+            db.execute("DELETE FROM session_devices")
             return pin
-    def login(self, pin, client, remember):
-        # Serialize attempts so bursts cannot bypass limits; persist across restarts.
-        now = int(time.time())
+    @staticmethod
+    def _prune(db, now):
+        db.execute("DELETE FROM sessions WHERE expires<=? OR seen+idle<=?", (now,now))
+        db.execute("DELETE FROM session_devices WHERE NOT EXISTS(SELECT 1 FROM sessions WHERE sessions.token=session_devices.token)")
+
+    @staticmethod
+    def _limit(db):
+        return db.execute("SELECT max_sessions FROM device_policy WHERE id=1").fetchone()[0]
+
+    @staticmethod
+    def _identity(db, key, client="", user_agent="", ipad_hint=False, old=None):
+        if old is None:
+            old = db.execute("SELECT device,browser,ip FROM session_devices WHERE token=?", (key,)).fetchone()
+        device, browser = device_description(user_agent, ipad_hint)
+        ip = network_ip(client)
+        if old:
+            # Normal media/API requests may omit the optional iPad hint.
+            if device == "Mac / iPad" and old[0] == "iPad":
+                device = "iPad"
+            device = device if device != "Perangkat tidak diketahui" else old[0]
+            browser = browser if browser != "Browser tidak diketahui" else old[1]
+            ip = ip or old[2]
+            if (device,browser,ip) != tuple(old):
+                db.execute("UPDATE session_devices SET device=?,browser=?,ip=? WHERE token=?", (device,browser,ip,key))
+        else:
+            db.execute("INSERT INTO session_devices VALUES(?,?,?,?,?)", (key,secrets.token_hex(16),device,browser,ip))
+
+    def login(self, pin, client, remember, existing_token="", user_agent="", ipad_hint=False):
+        # The write transaction serializes capacity checks with logins and
+        # disconnects, preventing two simultaneous requests from taking one slot.
         with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
             db.execute("DELETE FROM failures WHERE at<=?", (now-WINDOW,))
-            db.execute("DELETE FROM sessions WHERE expires<=? OR seen+idle<=?", (now,now))
+            self._prune(db, now)
             count = db.execute("SELECT count(*) FROM failures WHERE client=?", (client,)).fetchone()[0]
             total = db.execute("SELECT count(*) FROM failures").fetchone()[0]
             if count >= MAX_TRIES or total >= GLOBAL_TRIES: return "limited", None
@@ -102,24 +197,98 @@ class AuthStore:
                 db.execute("INSERT INTO failures VALUES (?,?)", (client, now))
                 return "wrong", None
             db.execute("DELETE FROM failures WHERE client=?", (client,))
+            key = token_hash(existing_token) if existing_token and len(existing_token)<=100 else ""
+            if key and db.execute("SELECT 1 FROM sessions WHERE token=?", (key,)).fetchone():
+                # Same authenticated browser: reuse its slot and token.
+                db.execute("UPDATE sessions SET expires=?,seen=?,idle=? WHERE token=?",
+                           (now+(14*DAY if remember else 12*3600),now,7*DAY if remember else 3600,key))
+                self._identity(db,key,client,user_agent,ipad_hint)
+                return "ok", existing_token
+            if db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] >= self._limit(db):
+                return "full", None
             token = secrets.token_urlsafe(32)
-            db.execute("INSERT INTO sessions VALUES (?,?,?,?)", (token_hash(token), now+(14*DAY if remember else 12*3600), now, 7*DAY if remember else 3600))
+            key = token_hash(token)
+            db.execute("INSERT INTO sessions VALUES (?,?,?,?)", (key, now+(14*DAY if remember else 12*3600), now, 7*DAY if remember else 3600))
+            self._identity(db,key,client,user_agent,ipad_hint)
             return "ok", token
-    def check(self, token):
+
+    def check(self, token, client="", user_agent="", ipad_hint=False):
         if not token or len(token) > 100: return False
-        now = int(time.time()); key = token_hash(token)
+        key = token_hash(token)
         with self.lock, self.db() as db:
-            row = db.execute("SELECT expires,seen,idle FROM sessions WHERE token=?", (key,)).fetchone()
+            now = int(time.time())
+            row = db.execute("""SELECT s.expires,s.seen,s.idle,d.device,d.browser,d.ip
+                FROM sessions s LEFT JOIN session_devices d ON s.token=d.token WHERE s.token=?""", (key,)).fetchone()
             if not row: return False
             if row[0] <= now or row[1]+row[2] <= now:
                 db.execute("DELETE FROM sessions WHERE token=?", (key,))
+                db.execute("DELETE FROM session_devices WHERE token=?", (key,))
                 return False
             if now-row[1] >= 60: db.execute("UPDATE sessions SET seen=? WHERE token=?", (now,key))
+            if client or user_agent or row[3] is None:
+                self._identity(db,key,client,user_agent,ipad_hint,row[3:] if row[3] is not None else None)
             return True
+
     def revoke(self, token, all_devices=False):
         with self.lock, self.db() as db:
-            if all_devices: db.execute("DELETE FROM sessions")
-            elif token: db.execute("DELETE FROM sessions WHERE token=?", (token_hash(token),))
+            if all_devices:
+                db.execute("DELETE FROM sessions")
+                db.execute("DELETE FROM session_devices")
+            elif token:
+                key=token_hash(token)
+                db.execute("DELETE FROM sessions WHERE token=?", (key,))
+                db.execute("DELETE FROM session_devices WHERE token=?", (key,))
+
+    def _require(self, db, token, now):
+        self._prune(db,now)
+        key=token_hash(token) if token and len(token)<=100 else ""
+        if not key or not db.execute("SELECT 1 FROM sessions WHERE token=?", (key,)).fetchone():
+            raise SessionError(401,"Sesi belum login atau berakhir.")
+        return key
+
+    def _snapshot(self, db, key, now, details):
+        result={"limit":self._limit(db),"used":db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0],"now":now}
+        if details:
+            rows=db.execute("""SELECT d.public_id,d.device,d.browser,d.ip,s.seen,s.token=?
+                FROM sessions s JOIN session_devices d ON s.token=d.token
+                ORDER BY (s.token=?) DESC,s.seen DESC,d.public_id""",(key,key))
+            result["devices"]=[{"id":sid,"device":device,"browser":browser,"ip":ip,"last_seen":seen,
+                               "active":now-seen<=ACTIVE_SECONDS,"current":bool(current)}
+                               for sid,device,browser,ip,seen,current in rows]
+        return result
+
+    def devices(self, token, details=False):
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            key=self._require(db,token,now)
+            return self._snapshot(db,key,now,details)
+
+    def set_limit(self, token, limit):
+        if type(limit) is not int or not 1<=limit<=MAX_SESSION_LIMIT:
+            raise SessionError(422,"Batas sesi harus antara 1 dan 5.")
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            key=self._require(db,token,now)
+            if db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]>limit:
+                raise SessionError(409,"Batas di bawah jumlah sesi terpakai. Disconnect perangkat terlebih dahulu.")
+            db.execute("UPDATE device_policy SET max_sessions=? WHERE id=1",(limit,))
+            return self._snapshot(db,key,now,True)
+
+    def disconnect(self, token, public_id):
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            key=self._require(db,token,now)
+            row=db.execute("SELECT token FROM session_devices WHERE public_id=?",(public_id,)).fetchone()
+            if not row:
+                raise SessionError(404,"Sesi perangkat sudah tidak tersedia.")
+            if row[0]==key:
+                raise SessionError(409,"Gunakan Secure Access untuk keluar dari perangkat ini.")
+            db.execute("DELETE FROM sessions WHERE token=?",(row[0],))
+            db.execute("DELETE FROM session_devices WHERE token=?",(row[0],))
+            return self._snapshot(db,key,now,True)
 
 def configure_store(store):
     global AUTH
@@ -136,7 +305,7 @@ def page(title, content, status=200):
         headers={"Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 def login_page(message="", status=200):
     msg = f'<p class="error" role="alert">{html.escape(message)}</p>' if message else ""
-    return page("Secure Access", f"""<p>Masukkan passcode 6 digit yang tampil di terminal laptop.</p>{msg}<form method="post" action="/auth/login"><label for="pin">Passcode</label><input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{{6}}" minlength="6" maxlength="6" required autocomplete="off"><label><input type="checkbox" name="remember" value="1" checked> Ingat perangkat ini (hingga server restart)</label><button type="submit">Buka Studio</button></form><p><small>v0.8.0 · Secure Access</small></p>""", status)
+    return page("Secure Access", f"""<p>Masukkan passcode 6 digit yang tampil di terminal laptop.</p>{msg}<form method="post" action="/auth/login"><label for="pin">Passcode</label><input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{{6}}" minlength="6" maxlength="6" required autocomplete="off"><label><input type="checkbox" name="remember" value="1" checked> Ingat perangkat ini (hingga server restart)</label><button type="submit">Buka Studio</button></form><p><small>v0.9.0 · Secure Access</small></p>""", status)
 def account_page():
     return page("Secure Access", """<p>Kelola sesi perangkat yang sedang terhubung.</p><a class="action" href="/">Kembali ke Studio</a><form method="post" action="/auth/logout"><button class="secondary">Keluar dari perangkat ini</button></form><form method="post" action="/auth/logout-all"><button class="danger">Keluar dari semua perangkat</button></form><p><small>Passcode baru dibuat saat server direstart. Seluruh sesi lama dicabut. Ingat perangkat berlaku hingga restart atau kedaluwarsa (maks. 14 hari, idle 7 hari).</small></p>""")
 def error(message,status):
@@ -188,7 +357,9 @@ class SecureAccess:
         if auth is None or not await run_in_threadpool(auth.ready):
             return await respond(page("Setup required","<p>Jalankan Studio melalui start.bat di laptop. Akses belum dibuka.</p>",503))
         token=request.cookies.get(COOKIE,"")
-        signed=await run_in_threadpool(auth.check,token)
+        user_agent=request.headers.get("user-agent","")
+        ipad_hint=request.headers.get("x-aas-device")=="ipad"
+        signed=await run_in_threadpool(auth.check,token,client[0],user_agent,ipad_hint)
         if path=="/auth/login" and method=="POST":
             if origin != "http://"+host:
                 return await respond(error("Origin login tidak diizinkan.",403))
@@ -196,12 +367,13 @@ class SecureAccess:
             except (ValueError, UnicodeError):return await respond(error("Form login tidak valid.",400))
             pin=data.get("pin",[""])[0]
             remember=data.get("remember",[""])[0]=="1"
-            result,new=await run_in_threadpool(auth.login,pin,client[0],remember)
+            result,new=await run_in_threadpool(auth.login,pin,client[0],remember,token,user_agent,ipad_hint)
             if result=="limited":
                 response=login_page("Terlalu banyak percobaan. Tunggu hingga 15 menit.",429)
                 response.headers["Retry-After"]="900";return await respond(response)
+            if result=="full":
+                return await respond(login_page("Batas sesi terpakai penuh. Disconnect dari Device Management atau logout pada perangkat yang sudah terhubung. Sesi sebelumnya tetap aktif. Jika tidak ada perangkat yang dapat diakses, tunggu processing selesai lalu restart Studio di laptop.",409))
             if result!="ok": return await respond(login_page("Passcode salah.",401))
-            await run_in_threadpool(auth.revoke,token)
             response=RedirectResponse("/",303)
             response.set_cookie(COOKIE,new,httponly=True,samesite="strict",secure=False,path="/",max_age=14*DAY if remember else None)
             return await respond(response)

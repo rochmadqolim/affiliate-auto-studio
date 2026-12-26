@@ -1,6 +1,8 @@
 ﻿# Affiliate Auto Studio
 
-**v0.8.0 — Content Overview Studio**
+**v0.9.0 — Device & Session Management**
+
+Ikon perangkat pada header membuka modal Device Management. Default 3 sesi browser (batas 1–5, tersimpan lokal), login baru ditolak ketika penuh tanpa mengeluarkan sesi lain. Disconnect manual, status permintaan terakhir, serta Secure Access existing tetap tersedia. Restart tetap merotasi passcode dan mencabut sesi, tetapi mempertahankan batas yang dikonfigurasi.
 
 Project History memiliki tab Projects (default) dan Overview. Statistik produksi tersimpan lokal pada SQLite dan tetap tersedia setelah project/output dihapus. Hasil render sebelum upgrade yang masih tercatat akan diimpor tanpa duplikasi; data yang telah terhapus tidak direkonstruksi. Periode mengikuti waktu lokal laptop.
 
