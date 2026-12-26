@@ -1,6 +1,8 @@
 ﻿# Affiliate Auto Studio
 
-**v0.7.2 — Smart Playback Optimization**
+**v0.8.0 — Content Overview Studio**
+
+Project History memiliki tab Projects (default) dan Overview. Statistik produksi tersimpan lokal pada SQLite dan tetap tersedia setelah project/output dihapus. Hasil render sebelum upgrade yang masih tercatat akan diimpor tanpa duplikasi; data yang telah terhapus tidak direkonstruksi. Periode mengikuti waktu lokal laptop.
 
 Upload video baru (Affiliate/Sharing) maksimal 60 detik; video lama dan hasil render tidak dibatasi. Preview ringan dipilih secara aman saat video dijeda, dengan native preload dan HTTP byte ranges.
 

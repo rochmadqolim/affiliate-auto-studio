@@ -1,5 +1,11 @@
 # Release history
 
+## v0.8.0 — Content Overview Studio
+- Tab Overview dalam Project History (Projects tetap default), tanpa menu baru; sorting, pin/unpin, penghapusan, dan Auto Cleanup tidak berubah.
+- Statistik Draft aktif, Konten Selesai (render pertama per project), Total Render, render ulang dan rata-rata harian; filter periode kalender dan mode, tren dan distribusi framework.
+- Ledger SQLite lokal yang kompatibel untuk rollback, pencatatan atomik saat render berhasil, backfill output lama yang masih tercatat, dan statistik persisten setelah penghapusan. Tidak ada integrasi eksternal atau salinan video.
+- Known issue dari v0.7.2: buffering pertama di iPhone/iPad belum terselesaikan.
+
 ## v0.7.2 — Smart Playback Optimization
 - Native preload untuk preview aktif, streaming MP4 byte-range, cache private dan indikator buffering. Proxy ringan yang sudah siap digunakan otomatis saat video dijeda, tanpa mengganggu seek atau hook.
 - Upload sumber baru Affiliate dan Sharing maksimal 60 detik, diperiksa lewat metadata browser dan diverifikasi FFprobe sebelum antrean. Format yang tidak didukung browser divalidasi di server; project lama dan durasi render final tetap bebas batas baru.

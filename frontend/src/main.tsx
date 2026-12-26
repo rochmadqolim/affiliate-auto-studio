@@ -13,6 +13,7 @@ import {AppearanceToolbar,useAppearance} from './AppearanceToolbar'
 import {ToastProvider,useToast} from './Toast'
 import {SmartCaption} from './SmartCaption'
 import {ReleaseHistory} from './ReleaseHistory'
+import {ContentOverview} from './ContentOverview'
 import {StorageButton,StorageModal,ProjectHistory,storageApi,type StorageInfo,type Filter,type Meta,type Policy,applyMeta} from './StorageManagement'
 
 type RenderConfig={style:string;caption_mode:'word'|'phrase';motion:boolean;auto_zoom:boolean;music:string|null;music_volume:number;noise_reduction:boolean}
@@ -224,6 +225,8 @@ function App(){
   const notify=useToast()
   const [tab,setTab]=useState<WorkspaceTab>('review')
   const [historyOpen,setHistoryOpen]=useState(false)
+  const [historyTab,setHistoryTab]=useState<'projects'|'overview'>('projects')
+  useEffect(()=>{if(!historyOpen)setHistoryTab('projects')},[historyOpen])
   const [storageOpen,setStorageOpen]=useState(false)
   const [historyFilter,setHistoryFilter]=useState<Filter>('all')
   const [storageData,setStorageData]=useState<StorageInfo|null>(null)
@@ -564,7 +567,7 @@ function App(){
   }
   const positionTarget=positionTargets[canvasMode]?.[targetIndex]??positionTargets[canvasMode]?.[0]
   useEffect(()=>{setMoveMode(false);setTargetIndex(0)},[canvasMode,selected,mobileDesign])
-  return <div className={'app workspace-shell sidebar-free '+(p?'project-workspace ':'new-workspace ')+(mobile?' mobile-shell ':'')+(mobileFocus?' mobile-focus ':'')+(mobilePreview?' mobile-design ':'')+(mobile&&historyOpen?' mobile-history ':'')+(mobile&&!p&&!historyOpen?' mobile-create ':'')+(dragging?' mobile-dragging':'')} style={mobilePreview?{'--mobile-preview-height':previewHeight+'dvh'} as React.CSSProperties:undefined}>
+  return <div className={'app workspace-shell sidebar-free '+(p?'project-workspace ':'new-workspace ')+(mobile?' mobile-shell ':'')+(mobileFocus?' mobile-focus ':'')+(mobilePreview?' mobile-design ':'')+(mobile&&historyOpen?' mobile-history ':'')+(historyOpen&&historyTab==='overview'?' overview-open ':'')+(mobile&&!p&&!historyOpen?' mobile-create ':'')+(dragging?' mobile-dragging':'')} style={mobilePreview?{'--mobile-preview-height':previewHeight+'dvh'} as React.CSSProperties:undefined}>
     <main className="main">
       {mobileFocus&&p&&<header className="focus-header"><button type="button" className="icon-btn focus-back" aria-label="Kembali ke Project History" title="Project History" disabled={working||deleting||dragging} onClick={exitFocus}><ArrowLeft size={21}/></button><div className="focus-title"><strong>{p.settings.product}</strong><small>{p.settings.framework}</small></div><Badge p={p}/></header>}
       <nav className="studio-navigation" aria-label="Project navigation">
@@ -574,8 +577,16 @@ function App(){
         <AppearanceToolbar value={appearance} onChange={setAppearance}/>
       </nav>
       <header className={"topbar"+(historyOpen?" history-heading":"")}><div className="topbar-title">{!historyOpen&&<span className="eyebrow"><span className="online-dot"/> WORKSPACE / {historyOpen?'HISTORY':p?'PROJECT':'NEW PROJECT'}</span>}<h1>{historyOpen?'Project History':p?p.settings.product:'Buat project baru'}</h1>{!historyOpen&&<p>{p?p.original_name:'Siapkan video dan arah konten.'}</p>}</div><div className="header-right"><details className="studio-health"><summary>Local studio · v{health?.version??'—'}</summary><div>FFmpeg: {health?.ffmpeg?'Ready':'Not ready'}<br/>Whisper: {health?.models.join(', ')||'Setup needed'}<br/><button className="text-btn" onClick={()=>void refresh()}>Refresh status</button></div></details><ReleaseHistory version={health?.version}/>{p&&!historyOpen&&<Badge p={p}/>}</div></header>
-      <StorageModal open={storageOpen} data={storageData} onSave={saveStoragePolicy} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryOpen(true);setStorageOpen(false)}}/>
-      {historyOpen&&<ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={pinProject} pinning={storageMutating} busy={busy} working={working||deleting} statusLabels={statusLabels}/>}
+      <StorageModal open={storageOpen} data={storageData} onSave={saveStoragePolicy} refresh={async()=>{await refreshStorage();void refresh()}} onClose={()=>setStorageOpen(false)} onFilter={f=>{setHistoryFilter(f);setHistoryTab('projects');setHistoryOpen(true);setStorageOpen(false)}}/>
+      {historyOpen&&<>
+        <div className="history-view-tabs" role="tablist" aria-label="Project History view">
+          {(['projects','overview'] as const).map((name,i)=><button key={name} id={'history-tab-'+name} role="tab" aria-controls={'history-panel-'+name} aria-selected={historyTab===name} tabIndex={historyTab===name?0:-1} className={historyTab===name?'selected':''} onClick={()=>setHistoryTab(name)} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?'projects':e.key==='End'?'overview':i===0?'overview':'projects';setHistoryTab(next);document.getElementById('history-tab-'+next)?.focus()}}}>{name==='projects'?'Projects':'Overview'}</button>)}
+        </div>
+        <div id="history-panel-projects" className="history-projects-pane" role="tabpanel" aria-labelledby="history-tab-projects" hidden={historyTab!=='projects'}>
+          <ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={pinProject} pinning={storageMutating} busy={busy} working={working||deleting} statusLabels={statusLabels}/>
+        </div>
+        {historyTab==='overview'&&<div id="history-panel-overview" className="history-overview-pane" role="tabpanel" aria-labelledby="history-tab-overview"><ContentOverview refreshKey={projects.map(p=>p.id+':'+p.outputs.length).sort().join('|')}/></div>}
+      </>}
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
         <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{deleteTarget?.settings.product}</p></div></div>
         <p>Video sumber, preview, subtitle, dan data project akan dihapus permanen dari Studio.</p>

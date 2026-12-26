@@ -1,7 +1,7 @@
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, date
 from pathlib import Path
 from threading import RLock, Event, Thread
 from typing import Literal
@@ -18,7 +18,7 @@ from engine import resources
 from engine.upload_validation import validate_source, InvalidSource
 from backend.media_stream import stream_video, media_version
 from engine.transcription_intelligence import integrate_span
-from backend import transcription_memory as memory, release_history, processing_recovery as recovery
+from backend import transcription_memory as memory, release_history, processing_recovery as recovery, production
 from tools import backup_management
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
 from engine.creative import analyze, render, build_ass, video_filters
@@ -182,9 +182,11 @@ def connect():
 def init():
     with LOCK,connect() as con:
         memory.init(con)
+        production.init(con)
         con.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, updated TEXT NOT NULL, body TEXT NOT NULL)")
         for pid,raw in con.execute("SELECT id,body FROM projects").fetchall():
             data=json.loads(raw)
+            production.record_project(con,data)
             if data["status"] in BUSY:
                 data.update(status="error",message="Proses terhenti saat server ditutup. Coba ulangi.",
                             error="Interrupted",updated_at=now())
@@ -199,11 +201,14 @@ def get(pid:str) -> dict:
         raise HTTPException(404,"Project tidak ditemukan.")
     return json.loads(row[0])
 
-def put(p:dict) -> dict:
+def put(p:dict, *, record_production=False) -> dict:
     p["updated_at"]=now()
     with LOCK,connect() as con:
         con.execute("INSERT INTO projects(id,updated,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,body=excluded.body",
                     (p["id"],p["updated_at"],json.dumps(p,ensure_ascii=False)))
+        if record_production:
+            production.init(con)
+            production.record_project(con,p)
     return p
 
 def update(pid:str,**kwargs):
@@ -578,7 +583,7 @@ def render_job(pid):
                 if not sharing.is_sharing(s): ensure_caption(p)
             except Exception:
                 LOG.exception("smart caption initialization failed project=%s",pid)
-            put(p);committed=True
+            put(p,record_production=True);committed=True
     except Exception as exc:
         LOG.exception("render failed project=%s",pid)
         if out and not committed and safe_tree(out):
@@ -603,12 +608,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.7.2 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.8.0 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.7.2",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.8.0",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -748,7 +753,16 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.7.2","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.8.0","resource":resources.report(),"default_model":recommended_model()}
+
+@app.get("/api/content-overview")
+def content_overview(period:Literal["day","week","month","year"]="month",
+                     mode:Literal["all","affiliate","sharing"]="all",anchor:date|None=None):
+    try:
+        with LOCK,connect() as con:
+            return production.overview(con,period,mode,anchor)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
 
 @app.get("/api/projects")
 def list_projects():
@@ -893,6 +907,9 @@ def delete_project(pid:str,delete_outputs:bool=False):
                     LOG.info("delete stage project=%s original=%s staged=%s",pid,path,staged)
                     path.rename(staged)
                     moves.append((path,staged))
+                # Preserve any legacy render records in the same transaction.
+                production.init(con)
+                production.record_project(con,p)
                 con.execute("DELETE FROM projects WHERE id=?",(pid,))
                 con.commit()
             except Exception as exc:
