@@ -2,6 +2,7 @@ import {usePreviewQueue,type RegisterPosition,type Point} from './MobileDesign'
 import {CompactSlider as Range,CompactColor as Color,ThemedSelect as Select,ToggleSwitch as Toggle,Accordion} from './Controls'
 import {useEffect,useRef,useState} from 'react'
 import {useToast} from './Toast'
+import {DEFAULT_VIDEO_COVER,type VideoCover,type SavedCover} from './liveCoverTimeline'
 export type FontItem={family:string;file:string}
 const loadedFonts=new Set<string>()
 export async function loadFonts():Promise<FontItem[]>{
@@ -18,12 +19,10 @@ type Legacy=Source&{name:string;layers:LegacyLayer[];mask:string}
 type Design=Modern|Legacy
 type Candidate={design:Design;image:string;error?:string}
 type Face={family:string;installed:boolean;optional:boolean;italic:boolean;bold:boolean}
-type VideoCover={enabled:boolean;type:"static"|"motion"|"overlay";duration:number;transition:"cut"|"fade"}
-const DEFAULT_VIDEO_COVER:VideoCover={enabled:false,type:"overlay",duration:1.5,transition:"cut"}
 type State={video_cover?:VideoCover;design:Modern|null;legacy:Legacy|null;revision:number;hook:string;hooks:string[];presets:string[];templates:Legacy[];duration:number;model_ready:boolean;fonts:Face[]}
 type Options=Source&{options:Candidate[];recommended:string;y:number}
 type Frame={time:number;image:string}
-type Props={onVideoCoverPreview:(url:string)=>void;id:string;disabled:boolean;onRefresh:()=>void;fonts:FontItem[];onFonts:(f:FontItem[])=>void;onCoverPicture:(picture:string)=>void;onShowCover:()=>void;onPending:(v:boolean)=>void;mobile:boolean;onPositionTarget:RegisterPosition}
+type Props={onSavedCover:(saved:SavedCover)=>void;onFullPreview:()=>void;onVideoCoverPreview:(url:string)=>void;id:string;disabled:boolean;onRefresh:()=>void;fonts:FontItem[];onFonts:(f:FontItem[])=>void;onCoverPicture:(picture:string)=>void;onShowCover:(force?:boolean)=>void;onPending:(v:boolean)=>void;mobile:boolean;onPositionTarget:RegisterPosition}
 const isModern=(d:Design):d is Modern=>'blocks' in d
 const textOf=(d:Design)=>isModern(d)?d.blocks.filter(b=>b.visible).map(b=>b.text).join(' ').trim():d.layers.filter(b=>b.kind==='text'&&b.visible).map(b=>b.text).join(' ').trim()
 const sourceOf=(d:Design)=>({source:d.source,time:d.time,upload:d.upload})
@@ -63,15 +62,16 @@ export function SmartThumbnail(props:Props){
   return()=>props.onPositionTarget('cover',[])
  },[props.mobile,props.onPositionTarget,disabled,draft,block,busy,pending])
  function mark(v:boolean){pendingRef.current=v;Pending(v);callbacks.current.onPending(v||lockedRef.current)}
- function show(im:string){Pic(im);callbacks.current.onCoverPicture(im);if(active.current&&im)callbacks.current.onShowCover()}
+ function show(im:string,force=false){Pic(im);callbacks.current.onCoverPicture(im);if(active.current&&im)callbacks.current.onShowCover(force)}
+ function publish(d:Design|null,config:VideoCover,rev:number,picture=''){callbacks.current.onSavedCover({id,revision:rev,config,designKey:d?JSON.stringify(d):'',picture})}
  useEffect(()=>{live.current=true;started.current=false;let alive=true
-  req<State>(studio).then(s=>{if(!alive)return;S(s);FI(s.fonts);VC(s.video_cover??DEFAULT_VIDEO_COVER);videoCoverRef.current=s.video_cover??DEFAULT_VIDEO_COVER;revision.current=s.revision;const d=s.design||s.legacy;current.current=d;saved.current=d;D(d);H(d?(isModern(d)?d.hook:textOf(d)):s.hooks[0]||s.hook);Coll(d&&!isModern(d)?'legacy':'modern');FT(d?.time??0);Status(d?'Saved':'Pilih hook dan preset')}).catch(e=>{if(alive){E(String(e));Status('Gagal memuat')}})
+  req<State>(studio).then(s=>{if(!alive)return;S(s);FI(s.fonts);VC(s.video_cover??DEFAULT_VIDEO_COVER);videoCoverRef.current=s.video_cover??DEFAULT_VIDEO_COVER;revision.current=s.revision;const d=s.design||s.legacy;publish(d,videoCoverRef.current,s.revision);current.current=d;saved.current=d;D(d);H(d?(isModern(d)?d.hook:textOf(d)):s.hooks[0]||s.hook);Coll(d&&!isModern(d)?'legacy':'modern');FT(d?.time??0);Status(d?'Saved':'Pilih hook dan preset')}).catch(e=>{if(alive){E(String(e));Status('Gagal memuat')}})
   return()=>{alive=false;live.current=false;if(timer.current)clearTimeout(timer.current);callbacks.current.onPending(false)}
  },[id])
  useEffect(()=>{if(!pending)return;const fn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',fn);return()=>window.removeEventListener('beforeunload',fn)},[pending])
  useEffect(()=>{if(disabled||!state||started.current)return;started.current=true
   void run(async()=>{
-   if(current.current){const r=await req<{image:string}>(studio+'/preview','POST',bodyOf(current.current,revision.current));if(live.current)show(r.image)}
+   if(current.current){const d=current.current,rev=revision.current;const r=await req<{image:string}>(studio+'/preview','POST',bodyOf(d,rev));if(live.current&&rev===revision.current&&d===current.current){show(r.image);publish(d,videoCoverRef.current,rev,r.image)}}
    if(!hook.trim())return
    const r=await options(sourceFrom(current.current),hook)
    if(!live.current)return
@@ -82,16 +82,16 @@ export function SmartThumbnail(props:Props){
  useEffect(()=>{if(!disabled&&picture)show(picture)},[disabled])
  async function save(){
   if(running.current||!current.current||!live.current)return
-  draftPreview.reset();running.current=true;const n=seq.current;const d=current.current;Status('Saving…')
+  draftPreview.reset();running.current=true;const n=seq.current;const d=current.current,config=videoCoverRef.current;Status('Saving…')
   try{
-   const r=await req<{image:string;revision:number}>(studio,'PUT',{...bodyOf(d,revision.current),video_cover:videoCoverRef.current});if(!live.current)return
+   const r=await req<{image:string;revision:number}>(studio,'PUT',{...bodyOf(d,revision.current),video_cover:config});if(!live.current)return
    revision.current=r.revision;saved.current=d
-   if(n===seq.current){draftPreview.reset();show(r.image);E('');Status('All changes saved');mark(false);callbacks.current.onRefresh()}
+   if(n===seq.current){draftPreview.reset();publish(d,config,r.revision,r.image);show(r.image);E('');Status('All changes saved');mark(false);callbacks.current.onRefresh()}
   }catch(e){if(live.current&&n===seq.current){E(String(e));Status('Save failed');mark(true)}}
   finally{running.current=false;if(live.current&&n!==seq.current){if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void save(),Math.max(0,800-(Date.now()-lastChangeAt.current)))}}
  }
  function change(d:Design){if(!live.current)return;callbacks.current.onVideoCoverPreview("");current.current=d;D(d);++seq.current;lastChangeAt.current=Date.now();E('');mark(true);Status('Unsaved changes');if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>void save(),800);if(props.mobile&&active.current)draftPreview.submit(d)}
- async function reload(){draftPreview.reset();if(timer.current)clearTimeout(timer.current);++seq.current;await run(async()=>{const s=await req<State>(studio);S(s);revision.current=s.revision;const d=s.design||s.legacy;saved.current=d;current.current=d;D(d);H(d?(isModern(d)?d.hook:textOf(d)):s.hooks[0]||s.hook);B(0);Coll(d&&!isModern(d)?'legacy':'modern');if(d)show((await req<{image:string}>(studio+'/preview','POST',bodyOf(d,revision.current))).image);else show('');mark(false);Status('Saved');E('')})}
+ async function reload(){draftPreview.reset();if(timer.current)clearTimeout(timer.current);++seq.current;await run(async()=>{const s=await req<State>(studio);if(!live.current)return;S(s);revision.current=s.revision;const config=s.video_cover??DEFAULT_VIDEO_COVER;VC(config);videoCoverRef.current=config;const d=s.design||s.legacy;saved.current=d;current.current=d;D(d);H(d?(isModern(d)?d.hook:textOf(d)):s.hooks[0]||s.hook);B(0);Coll(d&&!isModern(d)?'legacy':'modern');const image=d?(await req<{image:string}>(studio+'/preview','POST',bodyOf(d,revision.current))).image:'';if(!live.current)return;publish(d,config,revision.current,image);show(image);mark(false);Status('Saved');E('');callbacks.current.onRefresh()})}
  async function run(fn:()=>Promise<void>,lock=true){Busy(true);E('');if(lock){lockedRef.current=true;callbacks.current.onPending(true)}try{await fn()}catch(e){if(live.current){E(String(e));notify('error',e instanceof Error?e.message:String(e))}}finally{if(live.current){Busy(false);if(lock){lockedRef.current=false;callbacks.current.onPending(pendingRef.current)}}}}
  function sourceFrom(d:Design|null){return d?sourceOf(d):{source:'auto' as const,time:null,upload:''}}
  async function options(src:ReturnType<typeof sourceFrom>,value:string,next=false){const r=await req<Options>(studio+'/options','POST',{...src,hook:value,next_frame:next});if(live.current){C(r.options);R(r.recommended)}return r}
@@ -151,7 +151,7 @@ export function SmartThumbnail(props:Props){
  const bc=(label:string,key:keyof Block,hideLabel=false)=><Color hideLabel={hideLabel} label={label} value={String(selected?.[key])} disabled={blocked} onChange={s=>setBlock(key,s as never)}/>
  const gr=(label:string,key:keyof Modern,min:number,max:number,unit='px')=><Range label={label} value={Number(modern?.[key])} min={min} max={max} unit={unit} disabled={blocked} onChange={n=>setGlobal(key,n as never)}/>
  return <div className="smart-designer cover-studio">
-  <div className="cover-status cover-topbar"><small role="status">{busy?'Memproses thumbnail…':status}</small><div className="cover-actions"><button type="button" className="secondary" disabled={!picture||disabled} onClick={()=>show(picture)}>Preview Thumbnail</button><button type="button" className="primary" disabled={!draft||pending||blocked} onClick={()=>void run(download)}>Download Thumbnail</button></div></div>
+  <div className="cover-status cover-topbar"><small role="status">{busy?'Memproses thumbnail…':status}</small><div className="cover-actions"><button type="button" className="secondary" disabled={!picture||disabled} onClick={()=>show(picture,true)}>Preview Thumbnail</button><button type="button" className="primary" disabled={!draft||pending||blocked} onClick={()=>void run(download)}>Download Thumbnail</button></div></div>
   {error&&<div role="alert" className="studio-error">{error}<div className="cover-actions">{pending&&<button className="secondary" disabled={busy} onClick={()=>void save()}>Retry</button>}<button className="secondary" disabled={busy||running.current} onClick={()=>void reload()}>Reload saved design</button></div></div>}
   <div className="segmented studio-tabs">{['Typography','Composition','Source'].map(t=><button key={t} type="button" className={tab===t?'active':''} onClick={()=>Tab(t)}>{t}</button>)}</div>
   <Accordion group={"cover-video-"+id} title="Video Cover" context={videoCover.enabled?"ON":"OFF"}>
@@ -162,6 +162,7 @@ export function SmartThumbnail(props:Props){
     <div className="segmented compact-segmented">{(["cut","fade"] as const).map(t=><button key={t} type="button" className={videoCover.transition===t?"active":""} aria-pressed={videoCover.transition===t} disabled={blocked} onClick={()=>updateVideoCover({...videoCover,transition:t})}>{t==="cut"?"Cut":"Fade (0.3s)"}</button>)}</div>
     <small>{videoCover.type==="overlay"?"Typography di atas footage; durasi tetap.":"Cover di awal; narasi mulai setelah cover."}</small>
     <button type="button" className="secondary full" disabled={blocked||pending||!draft} onClick={()=>void run(previewVideoCover)}>Preview Video Cover</button>
+    <button type="button" className="secondary full" disabled={blocked||pending||!draft} onClick={props.onFullPreview}>Full Video Preview</button>
    </>}
   </Accordion>
   {tab==='Typography'&&<>

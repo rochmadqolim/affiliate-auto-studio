@@ -1,6 +1,8 @@
 ﻿# Affiliate Auto Studio
 
-**v0.9.1 — Transcription Accuracy Fix**
+**v0.9.2 — Live Cover Preview**
+
+Pada Design > Cover > Video Cover, pilih **Full Video Preview** setelah Include Cover aktif dan desain tersimpan. Preview pendek FFmpeg tetap tersedia melalui **Preview Video Cover**. Full preview memakai kembali video prepared/proxy, dengan layer gambar di browser; tidak membuat MP4 baru. Static/Motion menambah prefix hening, Overlay memakai waktu video asli. Perubahan tersimpan diperbarui otomatis saat preview penuh aktif, tanpa autoplay. Gunakan kontrol timeline, play/pause, mute dan tombol keluar. Jika browser membatasi playback otomatis setelah prefix, tekan Play kembali untuk melanjutkan. Preview inline tidak menampilkan seluruh treatment final (render final tetap FFmpeg), dan perlu diuji pada perangkat/mobile aktual.
 
 Transkripsi otomatis memakai deteksi speech lokal yang sudah tersedia untuk menyaring subtitle pada interval tanpa dukungan ucapan, dengan konfirmasi level audio dan/atau confidence decoder. Tidak ada blacklist kalimat, model baru, pemotongan video tambahan, atau perubahan timing kata yang dipertahankan. Dalam kondisi ragu, subtitle dipertahankan untuk Review. Berlaku untuk Affiliate dan Sharing serta transkripsi ulang. Project lama tidak berubah otomatis; gunakan Ulangi transkrip bila perlu dan periksa hasilnya. Jika hasil ulang kosong, subtitle sebelumnya tetap disimpan. VAD yang tidak tersedia/gagal tidak menghapus teks otomatis.
 

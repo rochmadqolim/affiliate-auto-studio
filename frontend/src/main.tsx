@@ -8,6 +8,8 @@ import {activeWordIndex} from './wordTiming'
 import {checkDuration,durationAllowed,canSwitchProxy,MAX_SOURCE_SECONDS} from './mediaPlayback'
 import './style.css'
 import {VisualStudio} from './VisualStudio'
+import {FullCoverPreview} from './FullCoverPreview'
+import {DEFAULT_VIDEO_COVER,coverTimeline,type VideoCover,type SavedCover} from './liveCoverTimeline'
 import {SubtitleOverlay,type OverlayData} from './SubtitleOverlay'
 import {AppearanceToolbar,useAppearance} from './AppearanceToolbar'
 import {ToastProvider,useToast} from './Toast'
@@ -26,7 +28,7 @@ type CutSummary={mode:CutMode;outcome:string;original_duration:number;prepared_d
 type SharingProfile='natural_dynamic'|'cinematic_editorial'|'dynamic_pop'
 type ContentMode='affiliate'|'sharing'
 const SHARING_PROFILES:Record<SharingProfile,{label:string;detail:string}>={natural_dynamic:{label:'Natural Dynamic',detail:'Ringan · ritme natural'},cinematic_editorial:{label:'Cinematic Editorial',detail:'Editorial · tone hangat'},dynamic_pop:{label:'Dynamic Pop',detail:'Ekspresif · warna hidup'}}
-type Settings=RenderConfig & {content_mode?:ContentMode;sharing_title?:string;sharing_profile?:SharingProfile;product:string;problem:string;framework:string;unmirror:boolean;cut_mode?:CutMode|null;remove_silence:boolean;silence_db:number;silence_min:number;normalize_audio:boolean;warm_grade:boolean;color_treatment?:ColorTreatment;model:string;vocabulary:string;reference_script?:string;hook_text?:string;subtitle_visual?:Record<string,unknown>|null}
+type Settings=RenderConfig & {video_cover?:VideoCover;thumbnail_studio?:unknown;smart_thumbnail?:unknown;content_mode?:ContentMode;sharing_title?:string;sharing_profile?:SharingProfile;product:string;problem:string;framework:string;unmirror:boolean;cut_mode?:CutMode|null;remove_silence:boolean;silence_db:number;silence_min:number;normalize_audio:boolean;warm_grade:boolean;color_treatment?:ColorTreatment;model:string;vocabulary:string;reference_script?:string;hook_text?:string;subtitle_visual?:Record<string,unknown>|null}
 type Word={start:number;end:number;text:string;probability?:number}
 type Cue={start:number;end:number;text:string;words?:Word[]}
 type HookCandidate={cue_index:number;start:number;end:number;text:string;added_seconds:number;action:'cold_copy'|'already_opening'}
@@ -35,7 +37,7 @@ type Output={sharing_profile?:SharingProfile;id:string;folder:string;video_filen
 type TranscriptBackup={id:string;created_at:string;revision:number;model:string}
 type Recovery={status:string;message:string;retry:boolean;available_mb:number|null;required_mb:number}
 type ProcessingReport={total_seconds:number;min_available_mb:number|null;stages:{name:string;seconds:number;ok:boolean}[];ok:boolean}
-type Project={recovery?:Recovery;processing_report?:ProcessingReport;preview_variant?:string;preview_version?:string;preview_master_version?:string;smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
+type Project={thumbnail_revision?:number;recovery?:Recovery;processing_report?:ProcessingReport;preview_variant?:string;preview_version?:string;preview_master_version?:string;smart_color?:SmartColor;opening_hook?:OpeningHook;cut_summary?:CutSummary;visual_revision?:number;id:string;created_at:string;updated_at:string;settings:Settings;original_name:string;status:string;stage:string;progress:number;message:string;error:string|null;duration:number|null;cues:Cue[];revision:number;approved_revision:number|null;subtitle_source:string|null;outputs:Output[];has_preview:boolean;has_original_srt:boolean;has_reviewed_srt:boolean;transcript_backups?:TranscriptBackup[]}
 type Health={ffmpeg:boolean;models:string[];music:string[];output_dir:string;version:string;default_model?:string}
 const BASE:RenderConfig={style:'Cinematic Editorial',caption_mode:'word',motion:true,auto_zoom:true,music:null,music_volume:10,noise_reduction:false}
 const DEFAULT:Settings={...BASE,product:'',problem:'',framework:'AIDA',unmirror:true,cut_mode:'natural',remove_silence:true,silence_db:-35,silence_min:.55,normalize_audio:true,warm_grade:false,color_treatment:'natural',model:'small-id',vocabulary:'',reference_script:'',hook_text:''}
@@ -256,6 +258,9 @@ function App(){
   const [canvasMode,setCanvasMode]=useState<'video'|'cover'>('video')
   const [coverPicture,setCoverPicture]=useState('')
   const [videoCoverPreview,setVideoCoverPreview]=useState('')
+  const [fullCoverProject,setFullCoverProject]=useState<string|null>(null)
+  const [studioCover,setStudioCover]=useState<SavedCover|null>(null)
+  const videoFrameRef=useRef<HTMLDivElement>(null)
   useEffect(()=>()=>{if(videoCoverPreview)URL.revokeObjectURL(videoCoverPreview)},[videoCoverPreview])
   const [designProject,setDesignProject]=useState<string|null>(null)
   const [studioSaving,setStudioPending]=useState(false)
@@ -310,6 +315,16 @@ function App(){
   const approved=p&&p.approved_revision===p.revision&&p.cues.length>0
   const isBusy=!!p&&busy(p)
   const initialBusy=isBusy&&!!p&&!p.cues.length&&['prepare','transcribe'].includes(p.stage)
+  const coverConfig=p?.settings.video_cover??DEFAULT_VIDEO_COVER
+  const serverDesign=p?.settings.thumbnail_studio||p?.settings.smart_thumbnail
+  // Auto Save sends the freshly committed revision before the next /projects poll.
+  // A later authoritative revision from another device takes precedence.
+  const savedCover:SavedCover|null=p?(studioCover?.id===p.id&&studioCover.revision>=(p.thumbnail_revision??0)?studioCover:
+    {id:p.id,revision:p.thumbnail_revision??0,config:coverConfig,designKey:serverDesign?JSON.stringify(serverDesign):'',picture:''}):null
+  const fullRequested=!!p&&fullCoverProject===p.id
+  const fullActive=fullRequested&&!!savedCover?.config.enabled&&!!savedCover.designKey&&canvasMode==='video'&&!videoCoverPreview&&!activeOutput&&tab==='design'&&!isBusy
+  useEffect(()=>{if(fullRequested&&savedCover&&(!savedCover.config.enabled||!savedCover.designKey))setFullCoverProject(null)},[fullRequested,savedCover?.config.enabled,savedCover?.designKey])
+
   // A URL pins a byte representation. Prefer a completed lightweight
   // proxy only at a safe pause; never change the source mid-play or mid-seek.
   const previewSelection=useRef<{id:string;variant:string;version?:string;failed?:boolean}|null>(null)
@@ -335,7 +350,7 @@ function App(){
   useLayoutEffect(()=>{
     const selection=previewSelection.current,video=videoRef.current
     if(!p||!selection||!video||!p.preview_variant)return
-    if(!canSwitchProxy({current:selection.variant,preferred:p.preview_variant,failed:!!selection.failed,visible:videoVisible,paused:video.paused,seeking:video.seeking,ready:video.readyState>=1,blocked:!!(activeOutput||videoCoverPreview||hookPreviewRef.current||pendingSeek.current!==null||dragging||moveMode||deleteOpen||videoPlaying)}))return
+    if(!canSwitchProxy({current:selection.variant,preferred:p.preview_variant,failed:!!selection.failed,visible:videoVisible,paused:video.paused,seeking:video.seeking,ready:video.readyState>=1,blocked:!!(activeOutput||videoCoverPreview||fullActive||hookPreviewRef.current||pendingSeek.current!==null||dragging||moveMode||deleteOpen||videoPlaying)}))return
     pendingSeek.current=video.currentTime
     previewSelection.current={id:p.id,variant:p.preview_variant,version:p.preview_version}
     signalMedia()
@@ -344,7 +359,7 @@ function App(){
     if(deletingActive)return
     const selection=previewSelection.current
     if(p&&selection&&selection.variant!=='prepared.mp4'&&!activeOutput&&!videoCoverPreview){
-      pendingSeek.current=pendingSeek.current??currentTime
+      pendingSeek.current=fullActive?0:pendingSeek.current??currentTime
       previewSelection.current={id:p.id,variant:'prepared.mp4',version:p.preview_master_version,failed:true}
       signalMedia()
     }else{setPlaybackError(true);setBuffering(false)}
@@ -357,8 +372,10 @@ function App(){
   const colorDirty=!colorLocked&&draftColor!==savedColor
   const colorPreview=colorLocked?'none':COLOR_FILTERS[draftColor]
   const currentProfile=p?matchProfile(configFrom(p.settings),savedColor,undefined,colorLocked):'custom'
-  const showCover=()=>{setVideoCoverPreview('');videoRef.current?.pause();stopHookPreview();setCanvasMode('cover')}
-  const switchTab=(next:WorkspaceTab)=>{if(studioPending&&next!=='design'){notify('info','Tunggu penyimpanan Design Studio.');return}setTab(next);if(next!=='design'){setVideoCoverPreview('');setCanvasMode('video')}}
+  const showCover=(force=false)=>{if(fullRequested&&!force)return;setFullCoverProject(null);setVideoCoverPreview('');videoRef.current?.pause();stopHookPreview();setCanvasMode('cover')}
+  const openFullCover=()=>{if(!p)return;videoRef.current?.pause();pendingSeek.current=null;stopHookPreview();setActiveOutput(null);setVideoCoverPreview('');setCanvasMode('video');setMoveMode(false);setFullCoverProject(p.id)}
+  const closeFullCover=()=>{videoRef.current?.pause();setFullCoverProject(null)}
+  const switchTab=(next:WorkspaceTab)=>{if(studioPending&&next!=='design'){notify('info','Tunggu penyimpanan Design Studio.');return}setTab(next);if(next!=='design'){setFullCoverProject(null);setVideoCoverPreview('');setCanvasMode('video')}}
 
   const stopHookPreview=()=>{hookPreviewRef.current=null;setHookPreview(false)}
   const monitorHook=(video:HTMLVideoElement)=>{
@@ -433,7 +450,7 @@ function App(){
     previewSelection.current=null
     setPlaybackError(false);setBuffering(false)
     if(id===selected){const video=videoRef.current;if(video){video.pause();video.load()}}
-    setHistoryOpen(false);setTab('review');setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null
+    setHistoryOpen(false);setTab('review');setFullCoverProject(null);setStudioCover(null);setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);stopHookPreview();setColorChoice(null);setOverlay(null);setOverlayError('');setSelected(id);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null
   }
   useEffect(()=>{
     const dialog=deleteDialog.current
@@ -465,7 +482,7 @@ function App(){
       setProjects(old=>old.filter(x=>x.id!==id))
       if(isActive){
         overlayRequest.current++
-        setTab('review');setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);setSelected(null);setColorChoice(null);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null;setOverlay(null);setOverlayError('')
+        setTab('review');setFullCoverProject(null);setStudioCover(null);setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);setSelected(null);setColorChoice(null);setDirty(false);setConfigDirty(false);setRevision(-1);setDraft([]);setActiveOutput(null);setCurrentTime(0);setVideoPlaying(false);pendingSeek.current=null;setOverlay(null);setOverlayError('')
       }
       setDeleteOpen(false)
       notify('success',label+' · '+(deleteOutputs?'Project dan output terkait dihapus.':'Project dihapus. Output final dan thumbnail tetap tersimpan di folder output.'))
@@ -480,7 +497,7 @@ function App(){
   }
   async function create(file:File,s:Settings){
     setWorking(true)
-    try{const form=new FormData();form.append('video',file);form.append('config',JSON.stringify(s));const next=await api<Project>('/projects',{method:'POST',body:form});replaceProject(next);setTab('review');setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);setColorChoice(null);setSelected(next.id);setActiveOutput(null);notify('info','Project dibuat. Processing dimulai.')}catch(e){notify('error',(e as Error).message)}finally{setWorking(false)}
+    try{const form=new FormData();form.append('video',file);form.append('config',JSON.stringify(s));const next=await api<Project>('/projects',{method:'POST',body:form});replaceProject(next);setTab('review');setFullCoverProject(null);setStudioCover(null);setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);setColorChoice(null);setSelected(next.id);setActiveOutput(null);notify('info','Project dibuat. Processing dimulai.')}catch(e){notify('error',(e as Error).message)}finally{setWorking(false)}
   }
   const edit=(next:Cue[])=>{if(hookPreviewRef.current){videoRef.current?.pause();stopHookPreview()}setDraft(next);setDirty(true)}
   const cueEdit=(i:number,data:Partial<Cue>)=>edit(draft.map((c,j)=>i===j?{...c,...data,words:[]}:c))
@@ -511,7 +528,7 @@ function App(){
     const next=await api<Project>('/projects/'+p.id+'/render-color',{...payload({revision,color_treatment:draftColor}),method:'PUT'})
     setColorChoice(null);return next
   },'Warna diterapkan. Approval subtitle tetap sama.')
-  const seek=(t:number)=>{setCanvasMode('video');stopHookPreview();if(activeOutput){pendingSeek.current=t;setCurrentTime(t);setActiveOutput(null)}else if(videoRef.current){if(videoRef.current.readyState===0||pendingSeek.current!==null)pendingSeek.current=t;else videoRef.current.currentTime=t;setCurrentTime(t)}}
+  const seek=(t:number)=>{setFullCoverProject(null);setCanvasMode('video');stopHookPreview();if(activeOutput){pendingSeek.current=t;setCurrentTime(t);setActiveOutput(null)}else if(videoRef.current){if(videoRef.current.readyState===0||pendingSeek.current!==null)pendingSeek.current=t;else videoRef.current.currentTime=t;setCurrentTime(t)}}
   const chooseHook=(index:number|null)=>p&&action(()=>api<Project>('/projects/'+p.id+'/opening-hook',{...payload({revision,cue_index:index}),method:'PUT'}),index===null?'Opening hook dinonaktifkan.':'Opening hook tersimpan.')
   const previewHook=(clip:HookCandidate)=>{
     setCanvasMode('video')
@@ -603,21 +620,22 @@ function App(){
         {p.processing_report&&!isBusy&&<details className="processing-report"><summary>Processing terakhir · {p.processing_report.total_seconds.toFixed(1)} detik</summary><div>{p.processing_report.stages.map((s,i)=><div key={i}>{({preflight:'Pemeriksaan awal',preprocess:'Preprocessing',transcription:'Transkripsi',review_save:'Simpan subtitle'} as Record<string,string>)[s.name]??s.name}: {s.seconds.toFixed(1)} dtk{s.ok?'':' (terhenti)'}</div>)}{p.processing_report.min_available_mb!==null&&<div>RAM tersedia terendah (sampel): {p.processing_report.min_available_mb} MB</div>}<small>Proxy preview diproses terpisah.</small></div></details>}
         {p.has_preview&&!deletingActive&&!initialBusy&&<div className="editor-grid">
           <div className="preview-column">
-            <section className="panel preview-panel">
-              <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':videoCoverPreview?'Preview Video Cover · tanpa treatment final':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':p.settings.content_mode==='sharing'?'Subtitle real-time · treatment lengkap saat render':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" disabled={dragging} aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={dragging||!coverPicture} onClick={showCover} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
+            <section className={'panel preview-panel'+(fullActive?' full-preview-active':'')}>
+              <div className="section-heading slim"><div><h2>{canvasMode==='cover'?'Cover preview':fullActive?'Full Video Preview':'Video preview'}</h2><p>{canvasMode==='cover'?'1080 × 1920 · JPG':videoCoverPreview?'Preview Video Cover · tanpa treatment final':fullActive?'Cover + video penuh · subtitle real-time':activeOutput?'Video final':hookPreview?'Preview opening hook':dirty?'Review subtitle (draft belum disimpan)':p.settings.content_mode==='sharing'?'Subtitle real-time · treatment lengkap saat render':'Subtitle real-time · video penuh'}</p></div><div className="canvas-switch" role="group" aria-label="Preview mode"><button aria-label="Video preview" disabled={dragging} aria-pressed={canvasMode==='video'} onClick={()=>setCanvasMode('video')} className={canvasMode==='video'?'active':''}><Video size={16}/></button><button aria-label="Cover preview" aria-pressed={canvasMode==='cover'} disabled={dragging||!coverPicture} onClick={()=>showCover(true)} className={canvasMode==='cover'?'active':''}><ImageIcon size={16}/></button></div></div>
               {mobilePreview&&<div className="mobile-preview-tools">
                 <label className="mobile-resize"><span>Preview</span><input aria-label="Preview height" type="range" min={22} max={55} value={previewHeight} disabled={dragging} onChange={e=>setPreviewHeight(+e.target.value)}/></label>
-                {!videoCoverPreview&&mobileDesign&&positionTarget&&<button type="button" aria-pressed={moveMode} className={'secondary mobile-move '+(moveMode?'selected':'')} disabled={dragging||(!positionTarget.ready&&!moveMode)} onClick={()=>{if(!moveMode){videoRef.current?.pause();setPreviewInfo(false)}setMoveMode(v=>!v)}}>{moveMode?'Done':'Move text'}</button>}
+                {!videoCoverPreview&&!fullActive&&mobileDesign&&positionTarget&&<button type="button" aria-pressed={moveMode} className={'secondary mobile-move '+(moveMode?'selected':'')} disabled={dragging||(!positionTarget.ready&&!moveMode)} onClick={()=>{if(!moveMode){videoRef.current?.pause();setPreviewInfo(false)}setMoveMode(v=>!v)}}>{moveMode?'Done':'Move text'}</button>}
                 {mobileDesign&&moveMode&&positionTargets[canvasMode].length>1&&<select aria-label="Drag target" value={Math.min(targetIndex,positionTargets[canvasMode].length-1)} disabled={dragging} onChange={e=>setTargetIndex(+e.target.value)}>{positionTargets[canvasMode].map((t,i)=><option key={i} value={i}>{t.label}</option>)}</select>}
                 <button type="button" className="secondary preview-info-trigger" disabled={dragging||moveMode} aria-expanded={previewInfo} aria-controls="preview-information" onClick={()=>setPreviewInfo(v=>!v)}>Info <ChevronDown size={12} className={previewInfo?'rotated':''}/></button>
               </div>}
-              <div className="canvas-area"><div className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(videoCoverPreview||activeOutput?.id||'preview')} ref={videoRef} controls playsInline preload={videoVisible&&!saveData?'auto':'metadata'} onPlay={()=>{setVideoPlaying(true);setPlaybackError(false);if((videoRef.current?.readyState??0)<3)setBuffering(true)}} onPause={()=>{setVideoPlaying(false);setBuffering(false);signalMedia()}} onEnded={()=>{setVideoPlaying(false);setBuffering(false);signalMedia()}} onEmptied={()=>setVideoPlaying(false)} onWaiting={e=>{if(!e.currentTarget.paused)setBuffering(true)}} onStalled={e=>{if(!e.currentTarget.paused&&e.currentTarget.readyState<3)setBuffering(true)}} onPlaying={()=>{setBuffering(false);setPlaybackError(false)}} onCanPlay={()=>setBuffering(false)} onError={handlePlaybackError} style={{filter:activeOutput||videoCoverPreview?'none':colorPreview}} src={mediaSrc} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=Math.min(pendingSeek.current,e.currentTarget.duration||pendingSeek.current);pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}signalMedia()}} onTimeUpdate={e=>{if(!activeOutput&&!videoCoverPreview&&pendingSeek.current===null){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview();signalMedia()}}/>
+              <div className="canvas-area"><div ref={videoFrameRef} className={'video-frame '+(canvasMode==='cover'?'cover-mode':'')}><video key={p.id+(videoCoverPreview||activeOutput?.id||'preview')} ref={videoRef} controls={!fullActive} playsInline preload={videoVisible&&!saveData?'auto':'metadata'} onPlay={()=>{setVideoPlaying(true);setPlaybackError(false);if((videoRef.current?.readyState??0)<3)setBuffering(true)}} onPause={()=>{setVideoPlaying(false);setBuffering(false);signalMedia()}} onEnded={()=>{setVideoPlaying(false);setBuffering(false);signalMedia()}} onEmptied={()=>setVideoPlaying(false)} onWaiting={e=>{if(!e.currentTarget.paused)setBuffering(true)}} onStalled={e=>{if(!e.currentTarget.paused&&e.currentTarget.readyState<3)setBuffering(true)}} onPlaying={()=>{setBuffering(false);setPlaybackError(false)}} onCanPlay={()=>setBuffering(false)} onError={handlePlaybackError} style={{filter:activeOutput||videoCoverPreview?'none':colorPreview}} src={mediaSrc} onLoadedMetadata={e=>{if(pendingSeek.current!==null){e.currentTarget.currentTime=Math.min(pendingSeek.current,e.currentTarget.duration||pendingSeek.current);pendingSeek.current=null;if(hookPreviewRef.current)playHook(e.currentTarget)}signalMedia()}} onTimeUpdate={e=>{if(!activeOutput&&!videoCoverPreview&&pendingSeek.current===null){setCurrentTime(e.currentTarget.currentTime);monitorHook(e.currentTarget)}}} onSeeked={e=>{const clip=hookPreviewRef.current;if(clip&&(e.currentTarget.currentTime<clip.start-.08||e.currentTarget.currentTime>=clip.end))stopHookPreview();signalMedia()}}/>
                 {videoVisible&&(buffering||playbackError)&&<div className="playback-feedback" role="status">{buffering?<><LoaderCircle className="spin" size={15}/> Memuat video…</>:<>Preview tidak tersedia. Buka ulang project.</>}</div>}
                 {!videoCoverPreview&&!activeOutput&&!dirty&&!configDirty&&readyOverlay&&<SubtitleOverlay key={p.id} ass={readyOverlay.ass} videoRef={videoRef}/>}
                 {!videoCoverPreview&&!activeOutput&&(dirty||configDirty||!readyOverlay)&&currentCue&&<div className="preview-caption">{currentCue.text.trim().split(/\s+/).filter(Boolean).map((word,i)=><React.Fragment key={i}>{i>0?' ':''}<span className={i===activeWord?'preview-word-active':undefined}>{word}</span></React.Fragment>)}</div>}
                 {canvasMode==='cover'&&coverPicture&&<img className="canvas-cover" src={coverPicture} alt="Preview thumbnail"/>}
-                {!videoCoverPreview&&mobileDesign&&moveMode&&positionTarget&&<PositionSurface key={canvasMode+targetIndex} target={positionTarget} onDragging={setDragging}/>}
+                {!videoCoverPreview&&!fullActive&&mobileDesign&&moveMode&&positionTarget&&<PositionSurface key={canvasMode+targetIndex} target={positionTarget} onDragging={setDragging}/>}
               </div></div>
+              {fullActive&&savedCover&&<FullCoverPreview key={p.id} saved={savedCover} mediaVersion={p.preview_master_version??''} mediaSrc={mediaSrc} duration={p.duration??0} videoRef={videoRef} frameRef={videoFrameRef} visible={videoVisible&&!deleteOpen} pending={studioPending} onExit={closeFullCover}/>}
               {!activeOutput&&overlayError&&<small className="notice danger">Overlay belum tersedia: {overlayError}</small>}
               {!activeOutput&&(dirty||configDirty)&&<small>Simpan perubahan untuk melihat kembali style render tersimpan.</small>}
               {canvasMode==='video'&&!activeOutput&&hookPreview&&<button className="secondary full" onClick={()=>{videoRef.current?.pause();stopHookPreview()}}><RotateCcw size={15}/> Kembali ke video penuh</button>}
@@ -625,7 +643,7 @@ function App(){
               {canvasMode==='video'&&activeOutput&&<button className="secondary full" onClick={()=>setActiveOutput(null)}><RotateCcw size={15}/> Kembali ke preview</button>}
               <div id="preview-information" className="preview-information" hidden={mobilePreview&&!previewInfo}>
               {p.settings.content_mode!=='sharing'&&canvasMode==='video'&&!activeOutput&&<div className="color-preview-label"><Palette size={13}/><span>{colorLocked?'Warm · prepared lama':COLOR_LABELS[draftColor]+(colorDirty?' · preview belum diterapkan':' · preview')}</span></div>}
-              <div className="preview-meta"><span>{time(activeOutput?.duration??p.duration??0)}</span><span>1080 × 1920 · 30 FPS</span></div>
+              <div className="preview-meta"><span>{time(fullActive&&savedCover?coverTimeline(savedCover.config,p.duration??0).total:activeOutput?.duration??p.duration??0)}</span><span>1080 × 1920 · 30 FPS</span></div>
               {canvasMode==='video'&&!activeOutput&&p.cut_summary&&<div className="cut-summary">
                 <div><strong>Smart Auto Cut · {p.cut_summary.mode==='off'?'Off':p.cut_summary.mode==='natural'?'Natural':'Dynamic'}</strong>
                 <small>{time(p.cut_summary.original_duration)} → {time(p.cut_summary.prepared_duration)}</small></div>
@@ -714,7 +732,7 @@ function App(){
             </section>}
             </div>
             <div className="workspace-pane" hidden={tab!=='design'}>
-              {designProject===p.id?<VisualStudio key={p.id} id={p.id} revision={p.revision} visualRevision={p.visual_revision??0} sharing={p.settings.content_mode==='sharing'} onPending={setStudioPending} mobile={mobileDesign} onPositionTarget={registerPosition} onDraft={data=>{setOverlay({id:p.id,data});setOverlayError('');setActiveOutput(null)}} disabled={isBusy||working||dirty||configDirty} active={tab==='design'} videoPlaying={videoPlaying} onCoverPicture={setCoverPicture} onVideoCoverPreview={url=>{setVideoCoverPreview(url);if(url){stopHookPreview();setActiveOutput(null);setCanvasMode('video');setMoveMode(false)}}} onShowCover={showCover} onShowVideo={()=>setCanvasMode('video')} onRefresh={()=>void refresh()} onApplied={applyOverlay}/>:<section className="panel empty-state"><Palette size={30}/><strong>Design studio</strong><p>{isBusy?'Tunggu processing selesai.':'Memuat design…'}</p></section>}
+              {designProject===p.id?<VisualStudio key={p.id} id={p.id} revision={p.revision} visualRevision={p.visual_revision??0} sharing={p.settings.content_mode==='sharing'} onPending={setStudioPending} mobile={mobileDesign} onPositionTarget={registerPosition} onDraft={data=>{setOverlay({id:p.id,data});setOverlayError('');setActiveOutput(null)}} disabled={isBusy||working||dirty||configDirty} active={tab==='design'} videoPlaying={videoPlaying} onCoverPicture={setCoverPicture} onSavedCover={setStudioCover} onFullPreview={openFullCover} onVideoCoverPreview={url=>{setVideoCoverPreview(url);if(url){setFullCoverProject(null);stopHookPreview();setActiveOutput(null);setCanvasMode('video');setMoveMode(false)}}} onShowCover={showCover} onShowVideo={()=>{setFullCoverProject(null);setCanvasMode('video')}} onRefresh={()=>void refresh()} onApplied={applyOverlay}/>:<section className="panel empty-state"><Palette size={30}/><strong>Design studio</strong><p>{isBusy?'Tunggu processing selesai.':'Memuat design…'}</p></section>}
             </div>
             <div className="workspace-pane" hidden={tab!=='exports'}>
             {!p.outputs.length&&<section className="panel empty-state"><Film size={33}/><strong>Belum ada output</strong><p>Approve subtitle dan render final untuk menyimpan video dan thumbnail.</p></section>}

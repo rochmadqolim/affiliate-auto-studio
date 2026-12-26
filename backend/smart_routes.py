@@ -301,6 +301,23 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
             p["thumbnail_revision"]=body.revision+1;put(p)
             return {"image":image,"revision":p["thumbnail_revision"]}
         with VISUAL_LOCK,LOCK,measured("thumbnail_studio_save",pid):return call(action)
+    @app.get("/api/projects/{pid}/smart/studio/video-layer")
+    def studio_video_layer(pid:str,revision:int):
+        """One compact still per saved design; never encode a preview video."""
+        def action():
+            p,root,video=project(pid);s=p["settings"]
+            if p.get("thumbnail_revision",0)!=revision:raise HTTPException(409,"Reload saved design.")
+            c=cover_config(s)
+            if not c.enabled:raise ValueError("Aktifkan Video Cover terlebih dahulu.")
+            d=ts.StudioDesign.model_validate(s["thumbnail_studio"]) if s.get("thumbnail_studio") else st.Design.model_validate(s["smart_thumbnail"])
+            if c.type=="overlay":
+                if isinstance(d,ts.StudioDesign):im=ts.render(root,video,d,model,preview_width=540,overlay_only=True)
+                else:im=st.render(st.source_image(root,video,d),d,root,model,overlay_only=True).resize((540,960),Image.Resampling.LANCZOS)
+                buf=io.BytesIO();im.save(buf,"PNG")
+                return Response(buf.getvalue(),media_type="image/png",headers={"Cache-Control":"no-store"})
+            import base64
+            return Response(base64.b64decode(compact_preview(root,video,d).split(",",1)[1]),media_type="image/jpeg",headers={"Cache-Control":"no-store"})
+        with VISUAL_LOCK,LOCK,measured("video_cover_layer",pid):return call(action)
     @app.get("/api/projects/{pid}/smart/studio/video-preview")
     def studio_video_preview(pid:str,revision:int):
         def action():

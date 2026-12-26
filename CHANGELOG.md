@@ -1,5 +1,11 @@
 # Release history
 
+## v0.9.2 — Live Cover Preview
+- Tambahkan Full Video Preview pada Video Cover, sambil mempertahankan tombol Preview Video Cover pendek FFmpeg existing. Satu video prepared/proxy yang sama; komposisi still/layer pada browser tanpa encoding ulang seluruh video.
+- Static/Motion memiliki prefix hening sesuai durasi, Fade melarut ke frame pertama; Overlay tidak menggeser durasi maupun subtitle. Seek timeline diterjemahkan ke waktu video asli agar karaoke tetap sinkron.
+- Auto Save memperbarui hanya layer/config tersimpan, pausakan playback dan kembali ke awal tanpa autoplay. Cache layer terbatas berdasarkan desain dan media; timing-only edits tidak membutuhkan fetch layer tambahan. JPEG tersimpan dipakai ulang pada Static/Motion.
+- Tombol keluar kembali ke preview native; kontrol play, pause, seek, mute pada mode penuh inline. Jika browser memblokir playback setelah prefix, tekan Play untuk melanjutkan. Preview bukan render final; treatment lengkap tetap FFmpeg. Tidak ada dependency baru atau perubahan schema.
+
 ## v0.9.1 — Transcription Accuracy Fix
 - Validasi otomatis subtitle ASR pada timeline audio prepared: satu VAD yang juga dipakai untuk speech-gap recovery, level PCM, dan confidence Whisper. Tidak menggunakan blacklist kata.
 - Menghapus cue tanpa dukungan ucapan hanya bila bukti cukup kuat; prefix/suffix beberapa kata dapat dibuang jika alignment utuh dan konteksnya jelas hening. Cue meragukan, kata dekat ucapan, teks manual, dan import SRT dipertahankan.

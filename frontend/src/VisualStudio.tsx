@@ -3,6 +3,7 @@ import {CompactSlider,CompactColor,ThemedSelect,Accordion} from './Controls'
 import {useEffect,useRef,useState} from 'react'
 import {useToast} from './Toast'
 import {SmartThumbnail,loadFonts,type FontItem} from './SmartThumbnail'
+import type {SavedCover} from './liveCoverTimeline'
 import {SubtitleSample,loadStudioFonts,type OverlayData} from './SubtitleOverlay'
 type Config={preset_id:string;font:string;size:number;primary:string;active:string;uppercase:boolean;box_text:string;box_color:string;box_radius:number;shadow:number;animation:string;stroke:number;stroke_color:string;background:string;opacity:number;padding_x:number;padding_y:number;radius:number;letter_spacing:number;word_spacing:number;weight:string;chunk:number;long_lines:string;x:number;y:number}
 type Preset={id:string;name:string;config:Config;ass:string}
@@ -15,7 +16,7 @@ async function req<T>(url:string,method='GET',body?:unknown,signal?:AbortSignal)
  return r.json()
 }
 const effects=[['pop','Scale Pop'],['bounce','Bounce'],['glow','Glow Pulse'],['box','Highlight Box'],['underline','Underline'],['color','Color Change']]
-export function VisualStudio({id,revision,visualRevision,sharing,disabled,active,videoPlaying,onCoverPicture,onVideoCoverPreview,onShowCover,onShowVideo,onRefresh,onApplied,onDraft,onPending,onPositionTarget,mobile}:{id:string;revision:number;visualRevision:number;sharing:boolean;disabled:boolean;active:boolean;videoPlaying:boolean;onCoverPicture:(picture:string)=>void;onVideoCoverPreview:(url:string)=>void;onShowCover:()=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void;onDraft:(data:OverlayData)=>void;onPending:(pending:boolean)=>void;onPositionTarget:RegisterPosition;mobile:boolean}){
+export function VisualStudio({id,revision,visualRevision,sharing,disabled,active,videoPlaying,onCoverPicture,onSavedCover,onFullPreview,onVideoCoverPreview,onShowCover,onShowVideo,onRefresh,onApplied,onDraft,onPending,onPositionTarget,mobile}:{id:string;revision:number;visualRevision:number;sharing:boolean;disabled:boolean;active:boolean;videoPlaying:boolean;onCoverPicture:(picture:string)=>void;onSavedCover:(saved:SavedCover)=>void;onFullPreview:()=>void;onVideoCoverPreview:(url:string)=>void;onShowCover:(force?:boolean)=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void;onDraft:(data:OverlayData)=>void;onPending:(pending:boolean)=>void;onPositionTarget:RegisterPosition;mobile:boolean}){
  const base='/projects/'+id+'/subtitle-studio',notify=useToast()
  const [kind,setKind]=useState<'cover'|'subtitle'>('subtitle')
  const [tab,setTab]=useState('Basic'),[catalog,setCatalog]=useState<Catalog|null>(null),[config,setConfig]=useState<Config|null>(null),[fonts,setFonts]=useState<FontItem[]>([])
@@ -76,7 +77,7 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
  return <section className={"panel visual-studio studio051"+(kind==='cover'?' studio-cover-active':'')}>
   <div className="section-heading slim"><div><h2>Design</h2><p>Thumbnail & subtitle</p></div></div>
   {<div className="segmented">{(['cover','subtitle'] as const).map(k=><button key={k} type="button" className={kind===k?'active':''} disabled={pending||coverPending} onClick={()=>{if(k!==kind){document.querySelectorAll<HTMLDetailsElement>('.studio051 details.compact-accordion[open]').forEach(el=>el.open=false);setKind(k)}if(k==='subtitle'){onVideoCoverPreview('');onShowVideo()}}}>{k==='cover'?'Cover':'Subtitle'}</button>)}</div>}
-  {<div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={disabled||kind!=='cover'||!active||pending} onPending={v=>{setCoverPending(v);onPending(v||pending)}} onCoverPicture={onCoverPicture} onVideoCoverPreview={onVideoCoverPreview} onShowCover={onShowCover} onRefresh={onRefresh} fonts={fonts} onFonts={setFonts} mobile={mobile} onPositionTarget={onPositionTarget}/></div>}
+  {<div hidden={kind!=='cover'}><SmartThumbnail id={id} disabled={disabled||kind!=='cover'||!active||pending} onPending={v=>{setCoverPending(v);onPending(v||pending)}} onCoverPicture={onCoverPicture} onSavedCover={onSavedCover} onFullPreview={onFullPreview} onVideoCoverPreview={onVideoCoverPreview} onShowCover={onShowCover} onRefresh={onRefresh} fonts={fonts} onFonts={setFonts} mobile={mobile} onPositionTarget={onPositionTarget}/></div>}
   {kind==='subtitle'&&<div className="studio-body">
    <div className="studio-gallery" ref={galleryRef}>{catalog?.templates.map(t=><button type="button" key={t.id} disabled={disabled} aria-pressed={config?.preset_id===t.id} className={'template-card '+(config?.preset_id===t.id?'selected':'')} onMouseEnter={()=>setHover(t.id)} onMouseLeave={()=>setHover('')} onFocus={()=>setHover(t.id)} onBlur={()=>setHover('')} onClick={()=>change({...t.config})}><SubtitleSample ass={t.ass} y={t.config.y} active={active&&!videoPlaying&&visible&&(hover===t.id||(!hover&&config?.preset_id===t.id))}/><strong>{t.name}</strong></button>)}</div>
    {!config&&catalog&&<small>Style proyek lama tetap aktif. Pilih preset untuk beralih ke Subtitle Studio.</small>}
