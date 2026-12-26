@@ -1,6 +1,8 @@
 ﻿# Affiliate Auto Studio
 
-**v0.9.0 — Device & Session Management**
+**v0.9.1 — Transcription Accuracy Fix**
+
+Transkripsi otomatis memakai deteksi speech lokal yang sudah tersedia untuk menyaring subtitle pada interval tanpa dukungan ucapan, dengan konfirmasi level audio dan/atau confidence decoder. Tidak ada blacklist kalimat, model baru, pemotongan video tambahan, atau perubahan timing kata yang dipertahankan. Dalam kondisi ragu, subtitle dipertahankan untuk Review. Berlaku untuk Affiliate dan Sharing serta transkripsi ulang. Project lama tidak berubah otomatis; gunakan Ulangi transkrip bila perlu dan periksa hasilnya. Jika hasil ulang kosong, subtitle sebelumnya tetap disimpan. VAD yang tidak tersedia/gagal tidak menghapus teks otomatis.
 
 Ikon perangkat pada header membuka modal Device Management. Default 3 sesi browser (batas 1–5, tersimpan lokal), login baru ditolak ketika penuh tanpa mengeluarkan sesi lain. Disconnect manual, status permintaan terakhir, serta Secure Access existing tetap tersedia. Restart tetap merotasi passcode dan mencabut sesi, tetapi mempertahankan batas yang dikonfigurasi.
 

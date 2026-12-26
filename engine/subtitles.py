@@ -4,6 +4,7 @@ import json, math, re, os, subprocess
 from pathlib import Path
 from .transcription_intelligence import preserve_words, clean_words, segment_words, normalize_word, uncovered_speech
 from bisect import bisect_left
+from .speech_validation import decoder_evidence, SpeechEvidence, validate_speech
 
 def stamp(seconds: float) -> str:
     ms = round(max(0,seconds)*1000)
@@ -115,6 +116,7 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
             hotwords=hotwords.strip() or None,**kwargs)
         cues=[]
         for seg in segments:
+            before=len(cues)
             raw=[]
             for w in seg.words or []:
                 if w.word.strip() and w.start is not None and w.end is not None:
@@ -135,6 +137,8 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
                 elif text and sb>sa:cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":[]})
             elif text and sb>sa:
                 cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":[]})
+            for c in cues[before:]:
+                c["_decoder_evidence"]=decoder_evidence(seg)
             if not retry:
                 progress(min(.82,max(.04,.82*(offset+seg.end-a)/max(b-a,.1))),"Transkripsi Bahasa Indonesia")
         return cues
@@ -151,33 +155,54 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
             for w in kept:
                 w["start"]=max(low,w["start"]);w["end"]=min(high,w["end"])
             cleaned=clean_words(kept,high)
-            if cleaned:cues.extend(segment_words(cleaned))
+            if cleaned:
+                cues.extend({**g,"_decoder_evidence":c["_decoder_evidence"]} for g in segment_words(cleaned))
         if not cues:cues=infer(low,high)
     else:cues=infer(low,high)
-    if recover:
-        progress(.83,"Memeriksa ucapan yang belum memiliki subtitle")
+    # Run the existing local VAD once on the same PCM, including context
+    # for a partial retry. Do not shorten the video, or feed compressed time
+    # coordinates into Whisper. Use VAD for both validation and gap recovery.
+    progress(.83,"Memvalidasi ucapan dan subtitle")
+    acoustic=None
+    removed=trimmed=0
+    try:
+        from faster_whisper.vad import VadOptions,get_speech_timestamps
+        opts=VadOptions(threshold=.35,min_speech_duration_ms=180,min_silence_duration_ms=220,speech_pad_ms=100)
+        pos=round(max(0,low-.4)*16000); stop=round(min(duration,high+.4)*16000)
+        offset=pos/16000
+        region=samples[pos:stop]
+        speech=[(offset+x["start"]/16000,offset+x["end"]/16000) for x in
+                get_speech_timestamps(region,vad_options=opts,sampling_rate=16000)]
+        evidence=SpeechEvidence(samples,speech,offset,stop/16000)
+        cues,removed,trimmed=validate_speech(cues,evidence)
+        acoustic=evidence
+    except Exception:
+        # Fail open: uncertain or unavailable VAD must not destroy an
+        # otherwise usable transcript (or trigger unbounded inference).
+        import logging
+        logging.getLogger("aas.transcription").warning("Speech validation unavailable",exc_info=True)
+        progress(.85,"Validasi ucapan tidak tersedia; subtitle dipertahankan")
+    if recover and acoustic is not None:
+        progress(.86,"Memeriksa ucapan yang belum memiliki subtitle")
         try:
-            from faster_whisper.vad import VadOptions,get_speech_timestamps
-            opts=VadOptions(threshold=.35,min_speech_duration_ms=180,min_silence_duration_ms=220,speech_pad_ms=100)
-            region=samples[round(low*16000):round(high*16000)]
-            speech=[(low+x["start"]/16000,low+x["end"]/16000) for x in
-                    get_speech_timestamps(region,vad_options=opts,sampling_rate=16000)]
-            gaps=uncovered_speech(speech,cues,high)
-            # Bound latency and hallucination risk: only independently detected,
-            # reasonably long speech islands; never overwrite recognized cues.
+            gaps=uncovered_speech([(max(low,a),min(high,b)) for a,b in speech if a<high and b>low],cues,high)
+            # Retain the current bounded recovery policy. A recovered cue also
+            # goes through validation, using the very same acoustic evidence.
             for a,b in gaps[:8]:
                 if b-a>20: b=a+20
-                recovered=infer(a,b,retry=True)
+                recovered,drop,trim=validate_speech(infer(a,b,retry=True),acoustic)
+                removed+=drop;trimmed+=trim
                 for c in recovered:
                     if c["start"]>=a-.001 and c["end"]<=b+.001 and not any(c["start"]<x["end"] and c["end"]>x["start"] for x in cues):
-                        # Empty alignment or very low confidence stays for manual review,
-                        # not automatic gap insertion.
                         probs=[w.get("probability",0) for w in c.get("words",[])]
                         if probs and sum(probs)/len(probs)>=.55:cues.append(c)
         except Exception:
-            # VAD recovery is auxiliary. Main transcription must survive optional VAD failure.
             import logging
             logging.getLogger("aas.transcription").warning("Speech-gap recovery unavailable",exc_info=True)
+    if acoustic is not None:
+        progress(.97,f"Validasi subtitle: {removed} cue dan {trimmed} kata tanpa dukungan ucapan disaring")
+    for c in cues:
+        c.pop("_decoder_evidence",None)
     cues.sort(key=lambda c:c["start"])
     progress(1,"Transkripsi selesai")
     return cues

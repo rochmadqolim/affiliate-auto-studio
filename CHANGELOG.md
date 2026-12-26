@@ -1,5 +1,11 @@
 # Release history
 
+## v0.9.1 — Transcription Accuracy Fix
+- Validasi otomatis subtitle ASR pada timeline audio prepared: satu VAD yang juga dipakai untuk speech-gap recovery, level PCM, dan confidence Whisper. Tidak menggunakan blacklist kata.
+- Menghapus cue tanpa dukungan ucapan hanya bila bukti cukup kuat; prefix/suffix beberapa kata dapat dibuang jika alignment utuh dan konteksnya jelas hening. Cue meragukan, kata dekat ucapan, teks manual, dan import SRT dipertahankan.
+- Berlaku untuk Affiliate, Sharing, transkripsi ulang penuh dan per cue. Subtitle project lama tidak diubah otomatis; transkripsi ulang tetap memiliki backup dan proteksi hasil kosong. Checkpoint ASR belum selesai dari versi lama divalidasi dengan proses baru saat retry; prepared video tetap dapat digunakan.
+- Model, batas RAM, word timing, workflow, dan seluruh fitur v0.9.0 dipertahankan. Tidak ada dependency/model tambahan. Review subtitle masih diperlukan; akurasi dan waktu proses aktual bergantung pada rekaman/perangkat.
+
 ## v0.9.0 — Device & Session Management
 - Ikon perangkat dan indikator jumlah sesi pada header, modal responsive dengan perangkat, browser, IP koneksi dan terakhir aktif. Secure Access tetap dapat diakses.
 - Default 3 sesi browser, batas lokal 1–5. Login baru saat penuh ditolak tanpa menendang sesi yang sudah terhubung. Browser yang sudah login memakai slot yang sama.
