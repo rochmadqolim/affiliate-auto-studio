@@ -106,18 +106,20 @@ def plan(prepared: Path,direction: dict,total: float,settings: dict) -> list[dic
     prefix=hook.get("added_seconds",0.)
     def source_time(t):
         return hook["start"]+t if prefix and t<prefix else t-prefix
+    from .framing import relative_boxes, limit_zoom
     planned=[]
     for e in events:
         a,b=e["start"],e["end"]
         times=[source_time(a+(b-a)*f) for f in (.12,.5,.88)]
         boxes,status=detect_box_samples(prepared,times) if detector else ([],"unavailable")
+        boxes=relative_boxes(boxes,settings)
         crop=safe_crop(boxes,e["zoom"],e["fallback_zoom"])
         if status in {"multiple_faces","unstable","partial_face"}:
             crop.update(zoom=0.,framing=status)
         elif status!="detected":
             crop["framing"]=status+"_center"
         planned.append({**e,**crop})
-    return planned
+    return limit_zoom(planned,settings)
 
 def zoom_filter(events: list[dict]) -> list[str]:
     active=[e for e in events if e["zoom"]>0 and e["end"]-e["start"]>=.65]

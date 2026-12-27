@@ -16,7 +16,7 @@ async function req<T>(url:string,method='GET',body?:unknown,signal?:AbortSignal)
  return r.json()
 }
 const effects=[['pop','Scale Pop'],['bounce','Bounce'],['glow','Glow Pulse'],['box','Highlight Box'],['underline','Underline'],['color','Color Change']]
-export function VisualStudio({id,revision,visualRevision,sharing,disabled,active,videoPlaying,onCoverPicture,onSavedCover,onFullPreview,onVideoCoverPreview,onShowCover,onShowVideo,onRefresh,onApplied,onDraft,onPending,onPositionTarget,mobile}:{id:string;revision:number;visualRevision:number;sharing:boolean;disabled:boolean;active:boolean;videoPlaying:boolean;onCoverPicture:(picture:string)=>void;onSavedCover:(saved:SavedCover)=>void;onFullPreview:()=>void;onVideoCoverPreview:(url:string)=>void;onShowCover:(force?:boolean)=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void;onDraft:(data:OverlayData)=>void;onPending:(pending:boolean)=>void;onPositionTarget:RegisterPosition;mobile:boolean}){
+export function VisualStudio({id,revision,visualRevision,sharing,disabled,active,videoPlaying,onCoverPicture,onSavedCover,onFullPreview,onVideoCoverPreview,onShowCover,onShowVideo,onRefresh,onApplied,onDraft,onPending,onPositionTarget,snapPosition,mobile}:{id:string;revision:number;visualRevision:number;sharing:boolean;disabled:boolean;active:boolean;videoPlaying:boolean;onCoverPicture:(picture:string)=>void;onSavedCover:(saved:SavedCover)=>void;onFullPreview:()=>void;onVideoCoverPreview:(url:string)=>void;onShowCover:(force?:boolean)=>void;onShowVideo:()=>void;onRefresh:()=>void;onApplied:(data:unknown,overlay:OverlayData)=>void;onDraft:(data:OverlayData)=>void;onPending:(pending:boolean)=>void;onPositionTarget:RegisterPosition;snapPosition?:()=>((start:Point,next:Point)=>Point);mobile:boolean}){
  const base='/projects/'+id+'/subtitle-studio',notify=useToast()
  const [kind,setKind]=useState<'cover'|'subtitle'>('subtitle')
  const [tab,setTab]=useState('Basic'),[catalog,setCatalog]=useState<Catalog|null>(null),[config,setConfig]=useState<Config|null>(null),[fonts,setFonts]=useState<FontItem[]>([])
@@ -30,11 +30,11 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
   if(!mobile||!active||kind!=='subtitle'||!config||disabled){onPositionTarget('video',[]);return}
   const original=config
   const changed=(p:Point)=>({...original,x:Math.round(p.x),y:Math.round(p.y)})
-  onPositionTarget('video',[{label:'Subtitle',point:{x:config.x,y:config.y},min:{x:10,y:10},max:{x:90,y:90},ready:!pending,
+  onPositionTarget('video',[{label:'Subtitle',point:{x:config.x,y:config.y},min:{x:10,y:10},max:{x:90,y:90},ready:!pending,snap:snapPosition,
    preview:p=>gesturePreview.submit(changed(p)),commit:p=>{gesturePreview.reset();const next=changed(p);if(next.x!==original.x||next.y!==original.y)change(next);else gesturePreview.submit(original)},
    cancel:()=>{gesturePreview.reset();gesturePreview.submit(original)}}])
   return()=>onPositionTarget('video',[])
- },[mobile,active,kind,config,disabled,pending,onPositionTarget])
+ },[mobile,active,kind,config,disabled,pending,onPositionTarget,snapPosition])
  function mark(v:boolean){setPending(v);callbacks.current.onPending(v)}
  useEffect(()=>{live.current=true;let alive=true
   Promise.all([req<Catalog>('/subtitle-studio/catalog'),req<State>(base),loadStudioFonts(),loadFonts()]).then(([cat,state,,f])=>{
@@ -67,7 +67,11 @@ export function VisualStudio({id,revision,visualRevision,sharing,disabled,active
   if(mobile){gesturePreview.submit(next);return}
   draftTimer.current=setTimeout(()=>{const ac=new AbortController();draftRequest.current=ac;req<OverlayData>(base+'/overlay','POST',{config:next},ac.signal).then(data=>{if(live.current&&seq===generation.current&&!ac.signal.aborted)callbacks.current.onDraft(data)}).catch(()=>{})},110)
  }
- function set<K extends keyof Config>(key:K,value:Config[K]){if(latest.current)change({...latest.current,[key]:value})}
+ function set<K extends keyof Config>(key:K,value:Config[K]){
+  const c=latest.current;if(!c)return
+  if((key==='x'||key==='y')&&snapPosition){const start={x:c.x,y:c.y},next={...start,[key]:Number(value)};change({...c,...snapPosition()(start,next)})}
+  else change({...c,[key]:value})
+ }
  async function reload(){gesturePreview.reset();try{const d=await req<State>(base);savedRev.current=d.visual_revision;latest.current=d.config;setConfig(d.config);setError('');setStatus(d.legacy?'Style lama aktif':'All changes saved');mark(false);onRefresh()}catch(e){setError(String(e))}}
  async function upload(file:File){try{const form=new FormData();form.append('file',file);const r=await fetch('/api/fonts',{method:'POST',body:form});if(!r.ok)throw Error(await r.text());setFonts(await loadFonts());notify('success','Font berhasil ditambahkan.')}catch(e){notify('error',String(e))}}
  const range=(label:string,key:keyof Config,min:number,max:number,step:number,unit=' px')=><CompactSlider label={label} value={Number(config?.[key])} min={min} max={max} step={step} unit={unit} disabled={disabled} onChange={v=>set(key,v)}/>

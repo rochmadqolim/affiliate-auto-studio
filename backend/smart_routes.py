@@ -334,7 +334,8 @@ def register(app,get,put,folder,ensure_idle,ranked_for,hook_for,LOCK,VISUAL_LOCK
                 else:render_studio(root,video,d).save(image)
                 total=min(float(p["duration"]),float(c.duration)+1.)
                 args=["-t",str(total),"-i",str(video.resolve())]
-                graph=["[0:v]fps=30,scale=540:960,setsar=1,setpts=PTS-STARTPTS[v0]","[0:a]aresample=48000,asetpts=PTS-STARTPTS[a0]"]
+                from engine.framing import filters as framing_filters
+                graph=["[0:v]"+",".join(["fps=30",*framing_filters(s),"scale=540:960","setsar=1","setpts=PTS-STARTPTS"])+"[v0]","[0:a]aresample=48000,asetpts=PTS-STARTPTS[a0]"]
                 v,a,total=append_graph(args,graph,"[v0]","[a0]",s,total,image,1,540,960)
                 run_ffmpeg(args+["-filter_complex",";".join(graph),"-map",v,"-map",a,"-t",str(total),*encode_video("ultrafast"),"preview.mp4"],out,total,label="Video Cover preview")
                 return Response((out/"preview.mp4").read_bytes(),media_type="video/mp4",headers={"Cache-Control":"no-store"})

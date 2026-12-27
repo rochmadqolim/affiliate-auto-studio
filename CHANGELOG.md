@@ -1,5 +1,10 @@
 # Release history
 
+## v0.10.0 — Safe Zone & Framing
+- Affiliate: panduan Safe Zone normal Shopee dengan toggle toolbar, peringatan subtitle aktif dan soft snapping. Area promosi sementara hanya peringatan; tidak ada simulasi kartu produk, logo, atau platform selector. Guide tidak ikut dirender.
+- Editing > Video Framing: Position X/Y, scale 100–150%, Auto Fill, Reset, preview real-time dan Auto Save. Crop proporsional sebelum subtitle/overlay hook; frame rate, output 9:16, audio dan timing tetap.
+- Contextual Zoom dibatasi agar total zoom tidak melebihi 150%; preview manual framing mengikuti geometri render. Cover Studio dan Sharing tidak diubah. Tidak ada dependency/schema baru; project lama memakai framing identitas.
+
 ## v0.9.3 — First Run Setup Improvement
 - Standard Setup memakai production dist yang sudah tersedia; npm/Node.js tidak wajib. Memvalidasi Python, FFmpeg/ffprobe, ass/libx264, dan frontend; menyiapkan dependency Python serta model small-id otomatis.
 - Pengulangan setup mempertahankan environment kompatibel, dependency sesuai, model siap, konfigurasi lokal dan seluruh data project. Setup berhenti jika Studio berjalan atau prerequisite gagal; tidak memasang aplikasi sistem otomatis.

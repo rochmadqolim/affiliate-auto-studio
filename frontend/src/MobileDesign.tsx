@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
 export type Point={x:number;y:number}
-export type PositionTarget={label:string;point:Point;min:Point;max:Point;ready:boolean;preview:(p:Point)=>void;commit:(p:Point)=>void;cancel:()=>void}
+export type PositionTarget={label:string;point:Point;min:Point;max:Point;ready:boolean;preview:(p:Point)=>void;commit:(p:Point)=>void;cancel:()=>void;snap?:()=>((start:Point,next:Point)=>Point)}
 export type RegisterPosition=(kind:'video'|'cover',targets:PositionTarget[])=>void
 export const mobileQuery='(max-width:650px), (max-width:950px) and (pointer:coarse) and (max-height:600px)'
 export function useMobileDesign(){
@@ -24,13 +24,13 @@ export function usePreviewQueue<T,R>(render:(v:T)=>Promise<R>,apply:(r:R)=>void,
  return {submit,reset}
 }
 export function PositionSurface({target,onDragging}:{target:PositionTarget;onDragging:(v:boolean)=>void}){
- const gesture=useRef<{id:number;target:PositionTarget;p:Point;cx:number;cy:number;w:number;h:number}|null>(null)
+ const gesture=useRef<{id:number;target:PositionTarget;p:Point;cx:number;cy:number;w:number;h:number;snap?:((start:Point,next:Point)=>Point)}|null>(null)
  const [point,setPoint]=useState<Point|null>(null)
  const cb=useRef(onDragging);cb.current=onDragging
  function stop(cancel:boolean){const g=gesture.current;if(!g)return;gesture.current=null;setPoint(null);if(cancel)g.target.cancel();else g.target.commit(g.p);cb.current(false)}
  useEffect(()=>()=>{const g=gesture.current;if(g){gesture.current=null;g.target.cancel();cb.current(false)}},[])
- function down(e:PointerEvent<HTMLDivElement>){if(!target.ready||gesture.current||e.button!==0)return;e.preventDefault();const r=e.currentTarget.getBoundingClientRect();gesture.current={id:e.pointerId,target,p:target.point,cx:e.clientX,cy:e.clientY,w:r.width,h:r.height};e.currentTarget.setPointerCapture(e.pointerId);setPoint(target.point);cb.current(true)}
- function move(e:PointerEvent<HTMLDivElement>){const g=gesture.current;if(!g||g.id!==e.pointerId)return;e.preventDefault();g.p=dragPoint(g.target.point,e.clientX-g.cx,e.clientY-g.cy,g.w,g.h,g.target.min,g.target.max);setPoint(g.p);g.target.preview(g.p)}
+ function down(e:PointerEvent<HTMLDivElement>){if(!target.ready||gesture.current||e.button!==0)return;e.preventDefault();const r=e.currentTarget.getBoundingClientRect();gesture.current={id:e.pointerId,target,p:target.point,cx:e.clientX,cy:e.clientY,w:r.width,h:r.height,snap:target.snap?.()};e.currentTarget.setPointerCapture(e.pointerId);setPoint(target.point);cb.current(true)}
+ function move(e:PointerEvent<HTMLDivElement>){const g=gesture.current;if(!g||g.id!==e.pointerId)return;e.preventDefault();g.p=dragPoint(g.target.point,e.clientX-g.cx,e.clientY-g.cy,g.w,g.h,g.target.min,g.target.max);if(g.snap)g.p=g.snap(g.target.point,g.p);setPoint(g.p);g.target.preview(g.p)}
  const p=point??target.point
  return <div className={'position-surface'+(!target.ready&&!gesture.current?' position-wait':'')} role="group" aria-label={'Drag '+target.label} onPointerDown={down} onPointerMove={move} onPointerUp={e=>{if(gesture.current?.id===e.pointerId)stop(false)}} onPointerCancel={e=>{if(gesture.current?.id===e.pointerId)stop(true)}} onLostPointerCapture={e=>{if(gesture.current?.id===e.pointerId)stop(true)}}>
  <div className="position-safe"/><i className={'position-guide vx'+(Math.abs(p.x-50)<.01?' snapped':'')}/><i className={'position-guide hy'+(Math.abs(p.y-50)<.01?' snapped':'')}/><span className="position-hint">{target.label}{!target.ready&&!gesture.current?' · Saving…':' · Drag'}</span>

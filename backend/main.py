@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, get_preview, preview_path
-from engine import resources
+from engine import resources, framing
 from engine.upload_validation import validate_source, InvalidSource
 from backend.media_stream import stream_video, media_version
 from engine.transcription_intelligence import integrate_span
@@ -129,9 +129,15 @@ class RenderProfile(BaseModel):
     revision: int=Field(ge=0)
     profile: EditingProfile
 
+class FramingRequest(BaseModel):
+    revision: int=Field(ge=0)
+    framing_revision: int=Field(ge=0)
+    framing: framing.Framing
+
 class Approval(BaseModel):
     revision: int=Field(ge=0)
     visual_revision: int|None=None
+    framing_revision: int|None=None
 
 class Retranscribe(BaseModel):
     revision: int=Field(ge=0)
@@ -608,12 +614,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.9.3 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.10.0 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.9.3",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.10.0",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -753,7 +759,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.9.3","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.10.0","resource":resources.report(),"default_model":recommended_model()}
 
 class SessionLimit(BaseModel):
     limit:int=Field(ge=1,le=5,strict=True)
@@ -1060,6 +1066,25 @@ def approve(pid:str,body:Approval):
             except Exception:LOG.exception("Adaptive transcription memory failed project=%s",pid)
         return public(p)
 
+@app.get("/api/projects/{pid}/framing")
+def get_framing(pid:str):
+    p=get(pid)
+    if sharing.is_sharing(p["settings"]):raise HTTPException(409,"Framing tidak tersedia untuk Sharing.")
+    return {"framing":framing.config(p["settings"]).model_dump(),"framing_revision":p.get("framing_revision",0)}
+
+@app.put("/api/projects/{pid}/framing")
+def save_framing(pid:str,body:FramingRequest):
+    with LOCK:
+        p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
+        if sharing.is_sharing(p["settings"]) or not p.get("duration") or not (folder(pid)/"prepared.mp4").is_file():
+            raise HTTPException(409,"Framing hanya tersedia untuk video Affiliate yang sudah diproses.")
+        if body.framing_revision!=p.get("framing_revision",0):
+            raise HTTPException(409,"Framing berubah di perangkat lain. Muat ulang.")
+        p["settings"]["framing"]=framing.normalize(body.framing.model_dump()).model_dump()
+        p["framing_revision"]=body.framing_revision+1
+        put(p)
+        return {"framing":p["settings"]["framing"],"framing_revision":p["framing_revision"]}
+
 @app.put("/api/projects/{pid}/render-config")
 def render_config(pid:str,body:RenderConfig):
     with LOCK:
@@ -1115,6 +1140,8 @@ def sharing_profile(pid:str,body:SharingRenderProfile):
 def start_render(pid:str,body:Approval):
     with LOCK:
         p=get(pid); ensure_idle(p); ensure_revision(p,body.revision)
+        if body.framing_revision is not None and body.framing_revision!=p.get("framing_revision",0):
+            raise HTTPException(409,"Framing berubah. Muat ulang project.")
         if body.visual_revision is not None and body.visual_revision!=p.get("visual_revision",0):
             raise HTTPException(409,"Style subtitle berubah. Muat ulang project sebelum render.")
         if not p["cues"] or p["approved_revision"]!=p["revision"]:

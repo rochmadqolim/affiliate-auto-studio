@@ -1,6 +1,10 @@
 ﻿# Affiliate Auto Studio
 
-**v0.9.3 — First Run Setup Improvement**
+**v0.10.0 — Safe Zone & Framing**
+
+Affiliate Mode: aktifkan/nonaktifkan panduan Safe Zone dengan ikon scan pada toolbar video. Merah menunjukkan area UI utama yang berisiko tertutup; kuning menunjukkan area promosi sementara. Batas konservatif mengacu pada contoh tampilan normal Shopee, bukan spesifikasi resmi. Peringatan memakai estimasi dimensi subtitle aktif, termasuk stroke/background; snapping lembut saat mendekati batas, tidak mengunci posisi. Tidak ikut dirender. Cover Studio, Sharing, dan posisi subtitle project lama tidak berubah.
+
+Buka **Editing > Video Framing** untuk Position X/Y (-25% hingga +25% dari canvas), Scale 100–150%, Reset dan Auto Save. Pergeseran otomatis menaikkan scale minimum untuk tetap mengisi canvas; menurunkan scale membatasi offset. Tidak ada stretching, blank atau penambahan durasi akibat framing. Framing mempengaruhi footage saja, bukan subtitle dan elemen cover. Crop manual tampak langsung pada preview, dan diterapkan sebelum Contextual Zoom, warna dan subtitle saat FFmpeg render. Gabungan zoom dibatasi 150%; zoom kontekstual dinamis dan treatment lainnya tetap hanya lengkap pada render final. Project lama default 100%, X/Y nol. Tidak ada model atau dependency baru. Tidak perlu setup ulang untuk update dari v0.9.3.
 
 Standard Setup kini otomatis menyiapkan Python dependency dan Small-ID serta memakai frontend production yang sudah tersedia (tanpa Node.js/npm). Developer Setup tersedia melalui `setup.bat --dev`. Konfigurasi, model dan project existing tetap dipertahankan.
 
@@ -109,10 +113,10 @@ Beberapa bagian engine lintas platform, tetapi script instalasi dan deteksi LAN 
 
 ## 5. Instalasi
 
-Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.9.3 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
+Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.0 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
 
 ```powershell
-git clone --branch v0.9.3 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+git clone --branch v0.10.0 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
 cd AffiliateAutoStudio
 git switch -c main
 .\setup.bat

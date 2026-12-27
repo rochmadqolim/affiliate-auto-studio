@@ -331,7 +331,8 @@ def render(prepared:Path, out:Path, direction:dict, settings:dict, total:float,
 
 def video_filters(direction,settings):
     from .visual_direction import zoom_filter
-    vf=[]
+    from .framing import filters as framing_filters, limit_zoom
+    vf=framing_filters(settings)
     if settings["motion"] and settings["auto_zoom"]:
         # Legacy preview callers don't run face analysis; fallback to the
         # same sparse schedule and restrained center framing.
@@ -341,7 +342,7 @@ def video_filters(direction,settings):
             total=max((c["end"] for c in direction["captions"]),default=0.)
             events=[{**e,"zoom":e["fallback_zoom"],"anchor_x":.5,"anchor_y":.5}
                     for e in schedule(direction,total)]
-        vf.extend(zoom_filter(events))
+        vf.extend(zoom_filter(limit_zoom(events,settings)))
     from .smart_color import video_filters as color_filters
     vf.extend(color_filters(settings))
     vf.append("ass=motion.ass")

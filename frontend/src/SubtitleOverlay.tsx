@@ -1,3 +1,4 @@
+import type {Bounds} from './framing'
 import {memo,useEffect,useMemo,useRef,type RefObject} from 'react'
 import {loadFonts} from './SmartThumbnail'
 let fontPromise:Promise<void>|null=null
@@ -79,9 +80,55 @@ class SoftLayerCache {
   ctx.drawImage(sprite.canvas,-sprite.w/2,-sprite.h/2,sprite.w,sprite.h);ctx.restore()
  }
 }
+// Estimate the full painted bounds in the same coordinate system as ASS.
+export function paintedBounds(ctx:CanvasRenderingContext2D,events:Event[],time:number):Bounds|null{
+ let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity
+ for(const e of events){
+  const f=frameFor(e,time),s=e.style
+  if(f.opacity<=0||e.invisible)continue
+  ctx.save()
+  const add=(x:number,y:number,w:number,h:number,pad=0)=>{
+   l=Math.min(l,f.x+(x-pad)*f.scale);r=Math.max(r,f.x+(x+w+pad)*f.scale)
+   t=Math.min(t,f.y+(y-pad)*f.scale);b=Math.max(b,f.y+(y+h+pad)*f.scale)
+  }
+  if(e.drawing){
+   const xs=e.drawing.filter((_,i)=>i%2===0),ys=e.drawing.filter((_,i)=>i%2===1)
+   add(Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))
+  }else{
+   ctx.font=`${s.italic?'italic ':''}${s.bold?'bold ':''}${e.size/(s.studio?s.studioFactor??1:1)}px "${s.font}", Arial, sans-serif`
+   ctx.textBaseline=s.studio?'middle':'top'
+   const lines:Run[][]=[[]],space=s.studio?s.spacing??0:0
+   for(const run of e.runs)run.text.split('\n').forEach((text,i)=>{if(i)lines.push([]);if(text)lines[lines.length-1].push({...run,text})})
+   const widthOf=(text:string)=>ctx.measureText(text).width+Math.max(0,Array.from(text).length-1)*space
+   const step=e.size*1.23,total=lines.length*step
+   let y=s.studio&&e.align===5?0:e.align<=3?-total:e.align<=6?-total/2:0
+   for(const line of lines){
+    const width=line.reduce((w,run)=>w+widthOf(run.text),0)
+    let x=e.align%3===1?0:e.align%3===2?-width/2:-width
+    if(s.border===3)add(x,y,width,step,Math.max(3,s.stroke))
+    for(const run of line){
+     const m=ctx.measureText(run.text)
+     if(run.color.opacity>0){
+      const pad=Math.max(run.stroke,s.shadow,0)+(e.blur??0)*2
+      const left=Math.min(0,-(m.actualBoundingBoxLeft||0)),right=Math.max(widthOf(run.text),m.actualBoundingBoxRight||0)
+      const ascent=Number.isFinite(m.actualBoundingBoxAscent)?m.actualBoundingBoxAscent:e.size*.7
+      const descent=Number.isFinite(m.actualBoundingBoxDescent)?m.actualBoundingBoxDescent:e.size*.3
+      add(x+left,y-ascent,right-left,ascent+descent,pad)
+     }
+     x+=widthOf(run.text)
+    }
+    y+=step
+   }
+  }
+  ctx.restore()
+ }
+ if(!Number.isFinite(l))return null
+ const q=(v:number)=>Math.round(v*10)/10
+ return {left:q(l/10.8),right:q(r/10.8),top:q(t/19.2),bottom:q(b/19.2)}
+}
 const same=(a:Event[],b:Event[])=>a.length===b.length&&a.every((e,i)=>e===b[i])
 
-export const SubtitleOverlay=memo(function SubtitleOverlay({ass,videoRef}:{ass:string;videoRef:RefObject<HTMLVideoElement|null>}){
+export const SubtitleOverlay=memo(function SubtitleOverlay({ass,videoRef,onBounds}:{ass:string;videoRef:RefObject<HTMLVideoElement|null>;onBounds?:(b:Bounds|null)=>void}){
  const events=useMemo(()=>parseAss(ass),[ass]),ref=useRef<HTMLCanvasElement>(null)
  useEffect(()=>{
   const node=ref.current,media=videoRef.current;if(!node||!media)return
@@ -89,7 +136,7 @@ export const SubtitleOverlay=memo(function SubtitleOverlay({ass,videoRef}:{ass:s
   const canvas=node,video=media,ctx=context
   const cache=new SoftLayerCache()
   let disposed=false,frame=0,lastTime=-Infinity,lastRegular:Event[]=[],lastAll:Event[]=[]
-  let lastPaint=-Infinity
+  let lastPaint=-Infinity,lastBounds=-Infinity
   function render(t:number,force=false){
    if(disposed||!Number.isFinite(t))return
    const active=activeEvents(events,t),regular=active.filter(e=>e.style.name!=='StudioGlow')
@@ -107,6 +154,7 @@ export const SubtitleOverlay=memo(function SubtitleOverlay({ass,videoRef}:{ass:s
    ctx.setTransform(canvas.width/1080,0,0,canvas.height/1920,0,0)
    ctx.clearRect(0,0,1080,1920)
    for(const e of active)cache.draw(ctx,e,t)
+   if(onBounds&&(force||changed||Math.abs(t-lastBounds)>.10)){lastBounds=t;onBounds(paintedBounds(ctx,active,t))}
   }
   function resize(){
    const rect=canvas.getBoundingClientRect()
@@ -130,8 +178,8 @@ export const SubtitleOverlay=memo(function SubtitleOverlay({ass,videoRef}:{ass:s
   resize()
   void Promise.all([loadFonts(),ass.includes('Style: Studio,')?loadStudioFonts():Promise.resolve()]).then(()=>{if(!disposed){cache.clear();resize()}}).catch(()=>{})
   if(!video.paused&&!video.ended)start()
-  return()=>{disposed=true;cancelAnimationFrame(frame);ro.disconnect();cache.clear();video.removeEventListener('play',start);video.removeEventListener('pause',stop);video.removeEventListener('ended',stop);video.removeEventListener('seeked',seek);video.removeEventListener('seeking',seek);video.removeEventListener('loadedmetadata',seek)}
- },[ass,events,videoRef])
+  return()=>{disposed=true;onBounds?.(null);cancelAnimationFrame(frame);ro.disconnect();cache.clear();video.removeEventListener('play',start);video.removeEventListener('pause',stop);video.removeEventListener('ended',stop);video.removeEventListener('seeked',seek);video.removeEventListener('seeking',seek);video.removeEventListener('loadedmetadata',seek)}
+ },[ass,events,videoRef,onBounds])
  return <div className="realtime-subtitle" aria-hidden="true"><canvas ref={ref} width={270} height={480}/></div>
 })
 
