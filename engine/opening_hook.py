@@ -81,7 +81,7 @@ def shift_item(item: dict, offset: float, *, low: float=0., high: float=math.inf
         words=[]
         for w in item.get("words") or []:
             word=shift_item(w,offset,low=result["start"],high=result["end"])
-            if word["end"]>word["start"]: words.append(word)
+            if word["end"]>word["start"] or (word.get("estimated") and word["end"]==word["start"]): words.append(word)
         # Retain actual alignment only if every original word survives.
         result["words"]=words if len(words)==len(item.get("words") or []) else []
     return result

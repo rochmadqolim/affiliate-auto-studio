@@ -29,7 +29,9 @@ class AlignmentTests(unittest.TestCase):
         self.assertEqual(word_intervals(new),[(0,.6,0),(.6,1.2,1),(1.2,1.8,2)])
     def test_insertion_uses_estimated_not_claimed_alignment(self):
         c=cue();new=validate([{"start":0,"end":1.8,"text":"aku biasanya kramas pagi"}],2,[c])[0]
-        self.assertEqual(new["words"],[])
+        self.assertEqual([w["text"] for w in new["words"]],["aku","biasanya","kramas","pagi"])
+        self.assertTrue(new["words"][1]["estimated"])
+        self.assertEqual([new["words"][i]["start"] for i in (0,2,3)],[w["start"] for w in c["words"]])
     def test_preserve_split_merge(self):
         c=cue(0,3,"aku keramas pagi")
         split=validate([{"start":0,"end":2,"text":"aku keramas"},{"start":2,"end":3,"text":"pagi"}],3,[c])
@@ -69,7 +71,10 @@ class AlignmentTests(unittest.TestCase):
                 result=_transcribe_local(p/"fake.mp4",p,lambda *a:None,recover=False)
             self.assertIn("aresample=async=1:first_pts=0:osr=16000",ff.call_args.args[0])
             self.assertEqual(result[0]["text"],"aku keramas pagi")
-            self.assertEqual(result[0]["words"],[])
+            words=result[0]["words"]
+            self.assertEqual([w["text"] for w in words],["aku","keramas","pagi"])
+            self.assertEqual((words[0]["start"],words[0]["end"],words[1]["start"],words[1]["end"]),(0,.3,.4,.8))
+            self.assertTrue(words[2]["estimated"])
 
 class MemoryTests(unittest.TestCase):
     def setUp(self):

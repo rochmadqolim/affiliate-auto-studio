@@ -109,7 +109,7 @@ def validate_speech(cues, acoustic):
         if acoustic.unsupported(c["start"], c["end"], evidence, words):
             removed += 1
             continue
-        if (len(words) >= 3 and c["text"].split() == [w["text"] for w in words] and
+        if (len(words) >= 3 and not any(w.get("estimated") for w in words) and c["text"].split() == [w["text"] for w in words] and
                 c["start"] <= words[0]["start"] < words[-1]["end"] <= c["end"] and
                 all(w["start"] < w["end"] and (i == 0 or words[i-1]["end"] <= w["start"])
                     for i, w in enumerate(words))):

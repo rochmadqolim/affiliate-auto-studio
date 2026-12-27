@@ -66,37 +66,84 @@ def likely_spelling(a,b):
     return bool(a and b and min(len(a),len(b))>=3 and SequenceMatcher(None,a,b,autojunk=False).ratio()>=.72)
 
 def preserve_words(start,end,text,previous,starts=None):
-    """Reuse timestamps only from server-owned cues, never client-supplied times.
-    Reuse one-to-one spelling edits; keep split/merge when original word boundaries fit.
-    """
-    tokens=text.split()
+    """Only server-owned word times are anchors; changed words get local estimates."""
+    from .word_timing import repair_words
     starts=starts if starts is not None else [float(c["start"]) for c in previous]
     pos=max(0,bisect_left(starts,start-.005)-1)
     relevant=[]
     for c in previous[pos:]:
         if float(c["start"])>=end+.005:break
         if float(c["end"])<=start-.005:continue
-        relevant.append(c)
-    for c in relevant:
-        old=str(c["text"]).split(); words=c.get("words") or []
-        if abs(float(c["start"])-start)>.002 or abs(float(c["end"])-end)>.002:continue
-        if len(old)==len(tokens)==len(words) and all(same_word(w.get("text",""),t) for w,t in zip(words,old)):
-            if all(same_word(a,b) or likely_spelling(a,b) for a,b in zip(old,tokens)):
-                aligned=clean_words(words,end)
-                if len(aligned)==len(tokens) and aligned[0]["start"]>=start-.002:
-                    for w,t in zip(aligned,tokens):
-                        if not same_word(w["text"],t):w.pop("probability",None)
-                        w["text"]=t
-                    return aligned
-        if c["text"]==text:return []
-    # Adjacent splits and merges: only exact word sequence inside new bounds.
-    words=[w for c in relevant for w in c.get("words",[]) if float(w["start"])>=start-.002 and float(w["end"])<=end+.002]
-    if len(words)==len(tokens) and all(same_word(w.get("text",""),t) for w,t in zip(words,tokens)):
-        aligned=clean_words(words,end)
-        if len(aligned)==len(tokens) and aligned and aligned[0]["start"]>=start-.002:
-            for w,t in zip(aligned,tokens):w["text"]=t
-            return aligned
-    return []
+        for w in (c.get("words") or []):
+            try:
+                if float(w["end"])>=start-.002 and float(w["start"])<=end+.002:relevant.append(w)
+            except (KeyError,TypeError,ValueError):continue
+    return repair_words(start,end,text,relevant)
+
+
+def words_on_screen(settings):
+    value=(settings.get("subtitle_studio") or {}).get("chunk")
+    return value if type(value) is int and 0<=value<=5 else (5 if settings.get("content_mode")=="sharing" else 3)
+
+
+def segment_transcript(cues,total,chunk):
+    """Group ASR text using the saved visual chunk. Never compress media time.
+
+    Positive-duration cues and <=500 chars are required; a pathological long
+    token is divided without dropping any non-whitespace characters.
+    """
+    from .word_timing import repair_words,estimate,ms
+    words=[];previous_end=0.
+    for c in cues:
+        text=" ".join(str(c.get("text") or "").split())
+        if not text:continue
+        start,end=round(float(c["start"]),3),round(min(total,float(c["end"])),3)
+        if not all(map(math.isfinite,(start,end))) or start<0 or end<=start or start<previous_end-.001:
+            raise ValueError("Timestamp transkripsi tidak valid.")
+        start=max(start,previous_end)
+        if end<=start:raise ValueError("Durasi transkripsi tidak valid.")
+        previous_end=end
+        aligned=repair_words(start,end,text,c.get("words") or [],estimate_all=True)
+        for w in aligned:
+            if len(w["text"])>500:
+                fragments=[w["text"][i:i+500] for i in range(0,len(w["text"]),500)]
+                words.extend(estimate(fragments,w["start"],w["end"]))
+            else:words.append(w)
+    if not words:return []
+    groups=[]; group=[]
+    maxwords=chunk or 18
+    def flush():
+        if group:groups.append(list(group));group.clear()
+    for w in words:
+        if group:
+            text=" ".join(x["text"] for x in group)
+            gap=w["start"]-group[-1]["end"]
+            sentence=group[-1]["text"].endswith((".","?","!","…"))
+            clause=chunk==0 and (len(group)>=10 or group[-1]['end']-group[0]['start']>=4.2) and (group[-1]["text"].endswith((",",";",":")) or norm(w["text"]) in {"tapi","tetapi","karena","sedangkan","jadi","namun"})
+            if gap>=.38 or sentence or clause or len(group)>=maxwords or w["end"]-group[0]["start"]>(6.0 if not chunk else 3.8) or len(text)+1+len(w["text"])>min(500,140 if not chunk else 500):
+                flush()
+        group.append(w)
+    flush()
+    # A zero-duration estimate between touching measured anchors cannot be a
+    # valid standalone cue. Attach it to the adjacent positive group.
+    result=[];pending=[]
+    for group in groups:
+        group=pending+group;pending=[]
+        start,end=group[0]["start"],group[-1]["end"]
+        if ms(end)<=ms(start):
+            if result and len(result[-1]["text"])+1+len(" ".join(w["text"] for w in group))<=500:
+                result[-1]["words"].extend(group)
+                result[-1]["text"]=" ".join(w["text"] for w in result[-1]["words"])
+                result[-1]["end"]=max(result[-1]["end"],end)
+            else:pending=group
+            continue
+        text=" ".join(w["text"] for w in group)
+        if len(text)>500:
+            raise ValueError("Teks transkripsi terlalu rapat untuk dibagi pada timestamp valid.")
+        result.append(dict(start=start,end=end,text=text,words=group))
+    if pending:raise ValueError("Tidak cukup durasi untuk membagi subtitle.")
+    return result
+
 
 def uncovered_speech(speech,cues,total,min_gap=.65):
     """Return bounded speech islands not covered by ASR, with no text invention."""

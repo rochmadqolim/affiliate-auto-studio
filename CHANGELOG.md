@@ -1,5 +1,10 @@
 # Release history
 
+## v0.10.3 — Subtitle Intelligence Fix
+- ASR otomatis melewati cue kosong dan membagi hasil panjang sesuai Words on screen; Full Sentence memakai batas ucapan, tanda baca, panjang dan durasi. Validasi manual/import tetap ketat.
+- Timing mempertahankan anchor Whisper yang valid, termasuk saat ejaan/split/merge berubah; hanya kata tanpa boundary valid yang diestimasi berbobot, menggunakan batas VAD existing bila tersedia. Preview dan render memakai timeline identik; estimasi tidak diklaim sebagai forced alignment.
+- Review > Rapikan subtitle untuk project existing secara eksplisit, dengan backup serta invalidasi approval/hook hanya ketika berubah. Retry memakai media prepared existing jika valid. Tidak ada model/dependency baru atau migrasi project otomatis.
+
 ## v0.10.2 — Render Management
 - Exports: hapus satu hasil render melalui ikon tempat sampah dengan konfirmasi. Bersihkan folder output terkait; project, subtitle, konfigurasi, dan render lain tetap tersimpan.
 - Statistik historis produksi dan publikasi dipertahankan; output terakhir yang dihapus tidak menghapus approval. Proteksi project ter-pin, proses aktif, folder bersama, download, dan lease preview multi-device.

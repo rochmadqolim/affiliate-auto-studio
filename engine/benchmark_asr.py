@@ -32,7 +32,8 @@ def metrics(ref,cues):
                                  [norm(w["text"]) for w in hyp_words],autojunk=False).get_matching_blocks():
         for i in range(block.size):
             x,y=ref_words[block.a+i],hyp_words[block.b+i]
-            timings.extend([abs(float(x["start"])-y["start"]),abs(float(x["end"])-y["end"])])
+            if not y.get("estimated"):
+                timings.extend([abs(float(x["start"])-y["start"]),abs(float(x["end"])-y["end"])])
     return {"edits":error_count(a,b),"reference_words":len(a),
             "timing_errors":timings,"reference_timing_count":2*len(ref_words)}
 
@@ -81,7 +82,7 @@ def main():
         results.append(r)
     best=choose(results)
     report={"clips":len(dataset),"results":results,"recommended_model":best,
-            "note":"WER uses human reference; timing measured only for supplied matching labelled words. Resource floor is not measured peak RAM."}
+            "note":"WER uses human reference; timing measured only for supplied matching labelled words with observed (not estimated) boundaries. Resource floor is not measured peak RAM."}
     args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,indent=2))
     if args.apply:

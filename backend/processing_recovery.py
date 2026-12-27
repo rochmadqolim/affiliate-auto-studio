@@ -13,6 +13,7 @@ from engine import resources
 from engine.video import probe
 from engine.subtitles import validate, write_json
 from engine.speech_validation import ASR_VALIDATION_REVISION
+from engine.transcription_intelligence import words_on_screen
 
 PREP_KEYS=("unmirror","cut_mode","remove_silence","silence_db","silence_min","normalize_audio","warm_grade")
 ASR_KEYS=("model","vocabulary","reference_script","sharing_title","product")
@@ -99,7 +100,7 @@ def prepared_duration(p,root):
 
 def transcript_identity(p,root,hotwords):
     return {"prepared":fingerprint(root/"prepared.mp4"),"settings":{k:p["settings"].get(k) for k in ASR_KEYS},"hotwords":hotwords,
-            "validation_revision":ASR_VALIDATION_REVISION}
+            "validation_revision":ASR_VALIDATION_REVISION,"segmentation_revision":1,"words_on_screen":words_on_screen(p["settings"])}
 
 def load_transcript(p,root,total,hotwords):
     path=root/"processing_checkpoint.json"

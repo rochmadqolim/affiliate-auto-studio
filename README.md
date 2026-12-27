@@ -1,6 +1,12 @@
 ﻿# Affiliate Auto Studio
 
-**v0.10.2 — Render Management**
+**v0.10.3 — Subtitle Intelligence Fix**
+
+ASR otomatis menyaring cue kosong, membagi cue panjang, dan mengelompokkan subtitle menurut Words on screen tersimpan (1–5 kata atau Full Sentence dengan batas natural). Timestamp kata yang tersedia dipertahankan, kata tanpa timestamp memakai estimasi lokal berbobot dan ditandai sebagai estimasi; timing yang sudah diketahui tidak disamaratakan. Review, Editing dan render memakai perhitungan yang sama. Kata sisipan tanpa ruang timing bisa tetap tampil tanpa highlight tersendiri; dalam kondisi ini kelompok cue dapat sedikit melebihi batas kata daripada menggeser timestamp yang terukur. Validasi manual/SRT tetap ketat. Tidak ada model atau dependency baru.
+
+Project existing tidak diubah saat startup. Untuk menerapkan Words on screen terbaru pada subtitle tersimpan, buka Review > Rapikan subtitle; jika berubah, backup dibuat dan approval/hook perlu ditinjau kembali. Project gagal transkripsi dapat memakai Coba lagi tanpa upload ulang. Timing estimasi bukan forced alignment; dengarkan dan koreksi hasil Review.
+
+### Render Management
 
 Pada Exports > Render history, gunakan ikon tempat sampah untuk menghapus satu hasil render setelah konfirmasi. Video final, thumbnail dan folder output terkait dihapus; project, subtitle, konfigurasi serta ledger produksi/publikasi tetap tersimpan. Jika output terakhir dihapus, project yang sudah disetujui tetap siap dirender kembali. Project ter-pin, proses render aktif, folder bersama, download aktif, dan preview yang masih memiliki lease dilindungi. Preview final memperbarui lease setiap 15 detik; lease berakhir setelah 60 detik jika browser tak lagi aktif. Tidak ada dependency baru.
 
@@ -123,10 +129,10 @@ Beberapa bagian engine lintas platform, tetapi script instalasi dan deteksi LAN 
 
 ## 5. Instalasi
 
-Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.2 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
+Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.3 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
 
 ```powershell
-git clone --branch v0.10.2 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+git clone --branch v0.10.3 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
 cd AffiliateAutoStudio
 git switch -c main
 .\setup.bat

@@ -57,7 +57,7 @@ class MotionTests(unittest.TestCase):
         self.assertFalse(accent_lines(build_ass(direction(),{**CONFIG,"motion":False})))
     def test_edited_cue_uses_estimated_alignment(self):
         cue={"start":0.0,"end":3.0,"text":"Satu dua tiga","words":[]}
-        self.assertEqual(word_intervals(cue),[(0.0,1.0,0),(1.0,2.0,1),(2.0,3.0,2)])
+        self.assertEqual(word_intervals(cue),[(0.0,1.059,0),(1.059,1.941,1),(1.941,3.0,2)])
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg required")
     def test_actual_render_pixels(self):
         # Synthetic background and tone, deterministic supplied word timestamps.

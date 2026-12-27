@@ -6,7 +6,7 @@ import React, {useEffect, useRef, useState, useCallback, useLayoutEffect} from '
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
 import {AudioLines, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Clapperboard, CloudOff, Crop, Download, Film, Folder, FolderOpen, HardDrive, History, LoaderCircle, Monitor, Music2, Plus, Scissors, Search, Sparkles, Upload, Video, X, AlertTriangle, Settings2, Pencil, Play, RotateCcw, Captions, Merge, RefreshCw, Trash2, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Scan, Image as ImageIcon} from 'lucide-react'
-import {activeWordIndex} from './wordTiming'
+import {activeWordIndex,wordsFromSource,cueWords,type TimingWord} from './wordTiming'
 import {checkDuration,durationAllowed,canSwitchProxy,MAX_SOURCE_SECONDS} from './mediaPlayback'
 import './style.css'
 import {VisualStudio} from './VisualStudio'
@@ -31,7 +31,7 @@ type SharingProfile='natural_dynamic'|'cinematic_editorial'|'dynamic_pop'
 type ContentMode='affiliate'|'sharing'
 const SHARING_PROFILES:Record<SharingProfile,{label:string;detail:string}>={natural_dynamic:{label:'Natural Dynamic',detail:'Ringan · ritme natural'},cinematic_editorial:{label:'Cinematic Editorial',detail:'Editorial · tone hangat'},dynamic_pop:{label:'Dynamic Pop',detail:'Ekspresif · warna hidup'}}
 type Settings=RenderConfig & {framing?:Framing;video_cover?:VideoCover;thumbnail_studio?:unknown;smart_thumbnail?:unknown;content_mode?:ContentMode;sharing_title?:string;sharing_profile?:SharingProfile;product:string;problem:string;framework:string;unmirror:boolean;cut_mode?:CutMode|null;remove_silence:boolean;silence_db:number;silence_min:number;normalize_audio:boolean;warm_grade:boolean;color_treatment?:ColorTreatment;model:string;vocabulary:string;reference_script?:string;hook_text?:string;subtitle_visual?:Record<string,unknown>|null}
-type Word={start:number;end:number;text:string;probability?:number}
+type Word=TimingWord
 type Cue={start:number;end:number;text:string;words?:Word[]}
 type HookCandidate={cue_index:number;start:number;end:number;text:string;added_seconds:number;action:'cold_copy'|'already_opening'}
 type OpeningHook={selected:HookCandidate|null;recommended:HookCandidate|null;eligible_indices:number[]}
@@ -126,23 +126,9 @@ function LearningMemory({approvedRevision}:{approvedRevision:number|null}){
       </>:<small>{error?'Gagal memuat memory. Tutup dan buka kembali.':'Memuat…'}</small>}
     </div></details></section>
 }
-const wordNorm=(w:string)=>w.toLowerCase().replace(/[^\p{L}\p{N}_]/gu,'')
-function similarWord(a:string,b:string){
-  a=wordNorm(a);b=wordNorm(b)
-  if(a===b&&a.length>0)return true
-  if(Math.min(a.length,b.length)<3)return false
-  // conservative LCS approximation; server validates all timings when saved.
-  let row=Array(b.length+1).fill(0) as number[]
-  for(const c of a){let next=[0];for(let j=1;j<=b.length;j++)next.push(c===b[j-1]?row[j-1]+1:Math.max(row[j],next[j-1]));row=next}
-  return 2*row[b.length]/(a.length+b.length)>=.72
-}
-function editTimedCue(c:Cue,data:Partial<Cue>):Cue{
+function editTimedCue(c:Cue,data:Partial<Cue>,source:Cue[]):Cue{
   const next={...c,...data}
-  const old=c.text.trim().split(/\s+/),tokens=next.text.trim().split(/\s+/)
-  if(next.start===c.start&&next.end===c.end&&c.words?.length===tokens.length&&old.length===tokens.length&&old.every((t,i)=>similarWord(t,tokens[i]))){
-    next.words=c.words.map((w,i)=>({...w,text:tokens[i],probability:wordNorm(w.text)===wordNorm(tokens[i])?w.probability:undefined}))
-  }else next.words=[]
-  return next
+  return {...next,words:wordsFromSource(next,source)}
 }
 function NewProject({health,onCreate,working,mobile}:{health:Health|null;onCreate:(file:File,s:Settings)=>void;working:boolean;mobile:boolean}){
   const [settings,setSettings]=useState<Settings>(DEFAULT)
@@ -610,17 +596,17 @@ function App(){
     try{const form=new FormData();form.append('video',file);form.append('config',JSON.stringify(s));const next=await api<Project>('/projects',{method:'POST',body:form});replaceProject(next);setTab('review');setFullCoverProject(null);setStudioCover(null);setCanvasMode('video');setCoverPicture('');setVideoCoverPreview('');setDesignProject(null);setProfileChoice(null);setColorChoice(null);setSelected(next.id);setActiveOutput(null);notify('info','Project dibuat. Processing dimulai.')}catch(e){notify('error',(e as Error).message)}finally{setWorking(false)}
   }
   const edit=(next:Cue[])=>{if(hookPreviewRef.current){videoRef.current?.pause();stopHookPreview()}setDraft(next);setDirty(true)}
-  const cueEdit=(i:number,data:Partial<Cue>)=>edit(draft.map((c,j)=>i===j?{...c,...data,words:[]}:c))
+  const cueEdit=(i:number,data:Partial<Cue>)=>edit(draft.map((c,j)=>i===j?editTimedCue(c,data,p?.cues??[]):c))
   const split=(i:number)=>{
     const c=draft[i],tokens=c.text.trim().split(/\s+/)
     if(tokens.length<2){notify('warning','Subtitle perlu minimal dua kata untuk split.');return}
-    const midpoint=Math.ceil(tokens.length/2),aligned=c.words?.length===tokens.length
-    const at=aligned?c.words![midpoint].start:c.start+(c.end-c.start)*midpoint/tokens.length
+    const midpoint=Math.ceil(tokens.length/2),words=cueWords(c)
+    const at=words[midpoint]?.start??c.start+(c.end-c.start)*midpoint/tokens.length
     if(at<=c.start||at>=c.end){notify('warning','Timing split tidak valid.');return}
     const boundary=Math.round(at*1000)/1000
-    edit([...draft.slice(0,i),{start:c.start,end:boundary,text:tokens.slice(0,midpoint).join(' '),words:aligned?c.words!.slice(0,midpoint):[]},{start:boundary,end:c.end,text:tokens.slice(midpoint).join(' '),words:aligned?c.words!.slice(midpoint):[]},...draft.slice(i+1)])
+    edit([...draft.slice(0,i),{start:c.start,end:boundary,text:tokens.slice(0,midpoint).join(' '),words:wordsFromSource({start:c.start,end:boundary,text:tokens.slice(0,midpoint).join(' ')},p?.cues??[])},{start:boundary,end:c.end,text:tokens.slice(midpoint).join(' '),words:wordsFromSource({start:boundary,end:c.end,text:tokens.slice(midpoint).join(' ')},p?.cues??[])},...draft.slice(i+1)])
   }
-  const merge=(i:number)=>{if(i<draft.length-1){const a=draft[i],b=draft[i+1];edit([...draft.slice(0,i),{start:a.start,end:b.end,text:a.text+' '+b.text,words:a.words?.length===a.text.trim().split(/\s+/).length&&b.words?.length===b.text.trim().split(/\s+/).length?[...a.words,...b.words]:[]},...draft.slice(i+2)])}}
+  const merge=(i:number)=>{if(i<draft.length-1){const a=draft[i],b=draft[i+1];edit([...draft.slice(0,i),{start:a.start,end:b.end,text:a.text+' '+b.text,words:wordsFromSource({start:a.start,end:b.end,text:a.text+' '+b.text},p?.cues??[])},...draft.slice(i+2)])}}
   const save=()=>p&&action(()=>api<Project>('/projects/'+p.id+'/review',{...payload({revision,cues:draft.map(({start,end,text})=>({start,end,text}))}),method:'PUT'}),'Subtitle tersimpan.')
   const saveConfig=()=>p&&action(async()=>{const next=await api<Project>('/projects/'+p.id+'/render-config',{...payload(renderConfig),method:'PUT'});return next},'Editing settings tersimpan.')
   const applyProfile=()=>p&&profileChoice&&action(async()=>{
@@ -788,19 +774,20 @@ function App(){
                 <small>{dirty?'Simpan subtitle terlebih dahulu. Pilihan hook akan direset jika subtitle berubah.':chosenHook?'Estimasi durasi final: '+time((p.duration??0)+chosenHook.added_seconds)+'. Video asli tetap utuh.':suggestedHook?'Pilih rekomendasi atau tandai cue lain. Potongan video dan audio akan disalin ke awal.':'Tidak ada rekomendasi yang cukup kuat. Tandai cue (0.55–12 detik) atau biarkan tanpa hook.'}</small>
               </div>}
               <div className="subtitle-actions">
+                <button className="secondary" title="Sesuaikan dengan Words on screen; subtitle tersimpan perlu review ulang" disabled={isBusy||working||dirty||configDirty||!p.cues.length} onClick={()=>{if(window.confirm('Rapikan subtitle berdasarkan Words on screen? Jika berubah, backup dibuat dan approval perlu diulang.'))void action(()=>api<Project>('/projects/'+p.id+'/review/resegment',payload({revision})),'Subtitle disesuaikan.')}}><RefreshCw size={15}/> Rapikan subtitle</button>
                 <button className="secondary" disabled={isBusy||working||configDirty} onClick={()=>setShowFind(!showFind)}><Search size={15}/> Find & replace</button>
                 <button className="secondary" disabled={isBusy||working||dirty||configDirty} onClick={()=>importRef.current?.click()}><Upload size={15}/> Import SRT</button>
                 {p.has_original_srt&&<a className="secondary" href={'/api/projects/'+p.id+'/subtitles/original'}><Download size={15}/> Original</a>}
                 {p.has_reviewed_srt&&<a className="secondary" href={'/api/projects/'+p.id+'/subtitles/reviewed'}><Download size={15}/> Reviewed</a>}
                 <input ref={importRef} type="file" accept=".srt" hidden onChange={async e=>{const file=e.target.files?.[0];if(file){const content=await file.text();await action(()=>api('/projects/'+p.id+'/import-srt',payload({revision,text:content})),'SRT diimpor.');e.target.value=''}}}/>
               </div>
-              {showFind&&<div className="find-row"><input placeholder="Cari kata" value={find} onChange={e=>setFind(e.target.value)}/><input placeholder="Ganti dengan" value={replacement} onChange={e=>setReplacement(e.target.value)}/><button className="secondary" disabled={!find||isBusy||working||configDirty} onClick={()=>edit(draft.map(c=>c.text.includes(find)?editTimedCue(c,{text:c.text.split(find).join(replacement)}):c))}>Replace all</button></div>}
+              {showFind&&<div className="find-row"><input placeholder="Cari kata" value={find} onChange={e=>setFind(e.target.value)}/><input placeholder="Ganti dengan" value={replacement} onChange={e=>setReplacement(e.target.value)}/><button className="secondary" disabled={!find||isBusy||working||configDirty} onClick={()=>edit(draft.map(c=>c.text.includes(find)?editTimedCue(c,{text:c.text.split(find).join(replacement)},p?.cues??[]):c))}>Replace all</button></div>}
               <div className="cue-list">
                 {draft.length===0&&<div className="empty-state"><Captions size={33}/><strong>{isBusy?'Menyiapkan subtitle…':'Belum ada subtitle'}</strong><p>{isBusy?'Subtitle muncul setelah transkripsi.':'Impor SRT atau tambah cue jika diperlukan.'}</p></div>}
-                {draft.map((cue,i)=><div className={'cue '+(currentCue===cue?'playing ':'')+(!dirty&&chosenHook?.cue_index===i?'hook-marked':'')} key={i}><button className="cue-play" title="Seek ke cue" onClick={()=>seek(cue.start)}><Play size={14}/><span>{i+1}</span></button><div className="cue-content"><div className="timing"><label>Start <input aria-label={'Start cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.start} onChange={e=>cueEdit(i,{start:Number(e.target.value)})}/></label><span>→</span><label>End <input aria-label={'End cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.end} onChange={e=>cueEdit(i,{end:Number(e.target.value)})}/></label><small>{cue.words?.length?'Word aligned':'Estimated timing'}</small>{cue.words?.some(w=>(w.probability??1)<.55)&&<small className="notice" title={cue.words.filter(w=>(w.probability??1)<.55).map(w=>w.text).join(', ')}><AlertTriangle size={13}/> Periksa: {cue.words.filter(w=>(w.probability??1)<.55).map(w=>w.text).join(', ')}</small>}</div><textarea aria-label={'Text cue '+(i+1)} disabled={isBusy||working||configDirty} value={cue.text} rows={2} onChange={e=>cueEdit(i,{text:e.target.value})}/></div><div className="cue-tools"><button className="icon-btn" title="Transkripsi ulang cue" aria-label={'Transkripsi ulang cue '+(i+1)} disabled={dirty||isBusy||working||configDirty} onClick={()=>{if(!window.confirm('Transkripsi ulang cue ini? Cue lain tetap dipertahankan.'))return;setActiveOutput(null);void action(()=>api('/projects/'+p.id+'/retranscribe-segment',payload({revision,cue_index:i,model:asrModel})))}}><RefreshCw size={16}/></button>{eligibleHooks.has(i)&&<button className={'icon-btn hook-mark '+(!dirty&&chosenHook?.cue_index===i?'active':'')} aria-label={'Tandai cue '+(i+1)+' sebagai hook'} title={chosenHook?.cue_index===i?'Hook terpilih':'Tandai sebagai opening hook'} aria-pressed={!dirty&&chosenHook?.cue_index===i} disabled={hookDisabled} onClick={()=>chooseHook(i)}><Clapperboard size={16}/></button>}<button className="icon-btn" title="Split subtitle" disabled={isBusy||working||configDirty} onClick={()=>split(i)}><Scissors size={16}/></button><button className="icon-btn" title="Merge dengan cue berikutnya" disabled={isBusy||working||configDirty||i===draft.length-1} onClick={()=>merge(i)}><Merge size={16}/></button><button className="icon-btn" title="Hapus cue" disabled={isBusy||working||configDirty} onClick={()=>edit(draft.filter((_,j)=>i!==j))}><X size={16}/></button></div></div>)}
+                {draft.map((cue,i)=><div className={'cue '+(currentCue===cue?'playing ':'')+(!dirty&&chosenHook?.cue_index===i?'hook-marked':'')} key={i}><button className="cue-play" title="Seek ke cue" onClick={()=>seek(cue.start)}><Play size={14}/><span>{i+1}</span></button><div className="cue-content"><div className="timing"><label>Start <input aria-label={'Start cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.start} onChange={e=>cueEdit(i,{start:Number(e.target.value)})}/></label><span>→</span><label>End <input aria-label={'End cue '+(i+1)} type="number" min="0" step=".01" disabled={isBusy||working||configDirty} value={cue.end} onChange={e=>cueEdit(i,{end:Number(e.target.value)})}/></label><small>{cue.words?.length&&cue.words.every(w=>!w.estimated)?'Word aligned':'Estimated timing'}</small>{cue.words?.some(w=>(w.probability??1)<.55)&&<small className="notice" title={cue.words.filter(w=>(w.probability??1)<.55).map(w=>w.text).join(', ')}><AlertTriangle size={13}/> Periksa: {cue.words.filter(w=>(w.probability??1)<.55).map(w=>w.text).join(', ')}</small>}</div><textarea aria-label={'Text cue '+(i+1)} disabled={isBusy||working||configDirty} value={cue.text} rows={2} onChange={e=>cueEdit(i,{text:e.target.value})}/></div><div className="cue-tools"><button className="icon-btn" title="Transkripsi ulang cue" aria-label={'Transkripsi ulang cue '+(i+1)} disabled={dirty||isBusy||working||configDirty} onClick={()=>{if(!window.confirm('Transkripsi ulang cue ini? Cue lain tetap dipertahankan.'))return;setActiveOutput(null);void action(()=>api('/projects/'+p.id+'/retranscribe-segment',payload({revision,cue_index:i,model:asrModel})))}}><RefreshCw size={16}/></button>{eligibleHooks.has(i)&&<button className={'icon-btn hook-mark '+(!dirty&&chosenHook?.cue_index===i?'active':'')} aria-label={'Tandai cue '+(i+1)+' sebagai hook'} title={chosenHook?.cue_index===i?'Hook terpilih':'Tandai sebagai opening hook'} aria-pressed={!dirty&&chosenHook?.cue_index===i} disabled={hookDisabled} onClick={()=>chooseHook(i)}><Clapperboard size={16}/></button>}<button className="icon-btn" title="Split subtitle" disabled={isBusy||working||configDirty} onClick={()=>split(i)}><Scissors size={16}/></button><button className="icon-btn" title="Merge dengan cue berikutnya" disabled={isBusy||working||configDirty||i===draft.length-1} onClick={()=>merge(i)}><Merge size={16}/></button><button className="icon-btn" title="Hapus cue" disabled={isBusy||working||configDirty} onClick={()=>edit(draft.filter((_,j)=>i!==j))}><X size={16}/></button></div></div>)}
                 <button className="text-btn add-cue" disabled={isBusy||working||configDirty} onClick={()=>{const start=draft.at(-1)?.end??0,end=Math.min(p.duration??0,start+1.5);if(end<=start){notify('warning','Tidak ada ruang timestamp setelah cue terakhir.');return}edit([...draft,{start,end,text:'Subtitle baru'}])}}><Plus size={16}/> Tambah cue</button>
               </div>
-              <small>{dirty?'Simpan perubahan untuk membatalkan approval lama.':'Koreksi ejaan mempertahankan timing jika valid; perubahan lain dapat memakai estimasi.'} · {p.subtitle_source==='imported'?'SRT impor':p.subtitle_source==='whisper'?'Whisper lokal':'Manual'}</small>
+              <small>{dirty?'Simpan perubahan untuk membatalkan approval lama.':'Timestamp valid dipertahankan; kata tanpa timing memakai estimasi.'} · {p.subtitle_source==='imported'?'SRT impor':p.subtitle_source==='whisper'?'Whisper lokal':'Manual'}</small>
             </section>
             <section className="panel asr-panel">
               <details>

@@ -17,7 +17,7 @@ from engine.video import binary, duration, prepare, WRITE_BUDGET, make_preview, 
 from engine import resources, framing
 from engine.upload_validation import validate_source, InvalidSource
 from backend.media_stream import stream_video, media_version
-from engine.transcription_intelligence import integrate_span
+from engine.transcription_intelligence import integrate_span, segment_transcript, words_on_screen
 from backend import transcription_memory as memory, release_history, processing_recovery as recovery, production
 from tools import backup_management
 from engine.subtitles import transcribe, validate, write_json, parse_srt, srt_text
@@ -354,6 +354,7 @@ def transcribe_prepared(pid,prepared,total,settings,base,span,start=None,end=Non
     LOG.info("transcription project=%s model=%s cues=%s",pid,settings["model"],len(raw))
     clipped=[]
     for c in raw:
+        if not str(c.get("text") or "").strip():continue
         if c["start"]>=total or (start is not None and c["start"]<start-.001):continue
         c["end"]=min(total,c["end"],end if end is not None else total)
         if c["end"]>c["start"]:
@@ -363,7 +364,8 @@ def transcribe_prepared(pid,prepared,total,settings,base,span,start=None,end=Non
     if script.strip():
         if start is None:write_json(folder(pid)/"raw_whisper.json",clipped)
         clipped=guide(clipped,script)
-    return validate(clipped,total,clipped)
+    grouped=segment_transcript(clipped,total,words_on_screen(settings))
+    return validate(grouped,total,grouped)
 
 def deferred_preview(pid):
     """Optional proxy runs serially after Review is committed; never changes project status."""
@@ -620,12 +622,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.10.2 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.10.3 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.10.2",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.10.3",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -765,7 +767,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.10.2","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.10.3","resource":resources.report(),"default_model":recommended_model()}
 
 class SessionLimit(BaseModel):
     limit:int=Field(ge=1,le=5,strict=True)
@@ -1025,6 +1027,28 @@ def review(pid:str,body:Review):
                      status="needs_review",stage="review",error=None,message="Subtitle disimpan. Approval diperlukan.")
             save_review_files(p)
             put(p)
+        return public(p)
+
+@app.post("/api/projects/{pid}/review/resegment")
+def resegment_review(pid:str,body:Approval):
+    """Explicitly apply current Words on screen to existing reviewed text."""
+    with LOCK:
+        p=get(pid);ensure_idle(p);ensure_revision(p,body.revision)
+        if not p.get("duration") or not p.get("cues"):
+            raise HTTPException(409,"Subtitle belum tersedia.")
+        try:
+            valid=validate(p["cues"],p["duration"],p["cues"])
+            grouped=segment_transcript(valid,p["duration"],words_on_screen(p["settings"]))
+            cues=validate(grouped,p["duration"],grouped)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from exc
+        if cues!=p["cues"]:
+            STORAGE.check(2*MiB,pid)
+            backup_transcript(p)
+            p.update(cues=cues,revision=p["revision"]+1,approved_revision=None,opening_hook_choice=None,
+                     status="needs_review",stage="review",error=None,progress=100,
+                     message="Subtitle disesuaikan dengan Words on screen. Review dan approve kembali.")
+            save_review_files(p);put(p)
         return public(p)
 
 @app.post("/api/projects/{pid}/import-srt")

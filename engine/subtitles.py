@@ -5,6 +5,7 @@ from pathlib import Path
 from .transcription_intelligence import preserve_words, clean_words, segment_words, normalize_word, uncovered_speech
 from bisect import bisect_left
 from .speech_validation import decoder_evidence, SpeechEvidence, validate_speech
+from .word_timing import anchors_in, repair_words
 
 def stamp(seconds: float) -> str:
     ms = round(max(0,seconds)*1000)
@@ -122,21 +123,21 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
                 if w.word.strip() and w.start is not None and w.end is not None:
                     raw.append({"text":normalize_word(w.word.strip()),"start":offset+w.start,
                                 "end":offset+w.end,"probability":getattr(w,"probability",None)})
-            words=clean_words(raw,b)
+            words=anchors_in(raw,a,b)
             text=" ".join(normalize_word(t) for t in seg.text.split())
             # If Whisper only partially aligned a segment, retain all recognized text
             # rather than silently losing it. Such cues explicitly have estimated timing.
             actual_text=" ".join(w["text"] for w in words)
             sa=max(a,offset+seg.start,cues[-1]["end"] if cues else a)
             sb=min(b,offset+seg.end)
-            if words and "".join(actual_text.split())=="".join(text.split()) and words[0]["start"]>=sa-.03:
+            if words and actual_text==text and words[0]["start"]>=sa-.03:
                 groups=segment_words(words)
                 if cues and groups[0]["start"]<cues[-1]["end"]:
                     groups=[]
                 if groups:cues.extend(groups)
-                elif text and sb>sa:cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":[]})
+                elif text and sb>sa:cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":anchors_in(words,sa,sb)})
             elif text and sb>sa:
-                cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":[]})
+                cues.append({"start":round(sa,3),"end":round(sb,3),"text":text,"words":anchors_in(words,sa,sb)})
             for c in cues[before:]:
                 c["_decoder_evidence"]=decoder_evidence(seg)
             if not retry:
@@ -147,17 +148,20 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
         # Give the recognizer acoustic context across cue boundaries, but never
         # replace adjacent subtitle text. Select only actual words in the target.
         padded=infer(max(0,low-.25),min(duration,high+.25))
-        cues=[]
+        cues=[]; uncertain_boundary=False
         for c in padded:
             if c["start"]>=low and c["end"]<=high:
                 cues.append(c);continue
+            if c["text"].split()!=[w["text"] for w in c.get("words",[])] or any(w.get("estimated") for w in c.get("words",[])):
+                if c["end"]>low and c["start"]<high:uncertain_boundary=True
+                continue
             kept=[w for w in c.get("words",[]) if low<=(w["start"]+w["end"])/2<high]
             for w in kept:
                 w["start"]=max(low,w["start"]);w["end"]=min(high,w["end"])
             cleaned=clean_words(kept,high)
             if cleaned:
                 cues.extend({**g,"_decoder_evidence":c["_decoder_evidence"]} for g in segment_words(cleaned))
-        if not cues:cues=infer(low,high)
+        if not cues or uncertain_boundary:cues=infer(low,high)
     else:cues=infer(low,high)
     # Run the existing local VAD once on the same PCM, including context
     # for a partial retry. Do not shorten the video, or feed compressed time
@@ -203,6 +207,8 @@ def _transcribe_local(video: Path, model_path: Path, progress, *, hotwords: str 
         progress(.97,f"Validasi subtitle: {removed} cue dan {trimmed} kata tanpa dukungan ucapan disaring")
     for c in cues:
         c.pop("_decoder_evidence",None)
+        c["words"]=repair_words(c["start"],c["end"],c["text"],c.get("words") or [],
+                                estimate_all=True,speech=speech if acoustic is not None else None)
     cues.sort(key=lambda c:c["start"])
     progress(1,"Transkripsi selesai")
     return cues

@@ -127,45 +127,10 @@ def wrap_tags(tokens:list[str], decorated:list[str], width:int=26)->str:
     return "".join(out)
 
 def word_intervals(cue: dict) -> list[tuple[float,float,int]]:
-    """Disjoint timeline; -1 is a pause (phrase remains visible, no word active).
+    """Disjoint observed/estimated word timeline, shared by both render modes."""
+    from .word_timing import intervals
+    return intervals(cue)
 
-    Use Whisper boundaries without extending a spoken word into a pause.
-    Revised/imported text without verified word timestamps gets an explicit
-    evenly spaced estimate, not a claimed forced alignment.
-    """
-    tokens=cue["text"].split()
-    if not tokens:
-        return []
-    start,end=float(cue["start"]),float(cue["end"])
-    if end<=start:
-        return []
-    words=cue.get("words") or []
-    try:
-        aligned=len(words)==len(tokens) and all(
-            math.isfinite(float(w["start"])) and math.isfinite(float(w["end"])) and
-            float(w["end"])>float(w["start"]) for w in words
-        )
-    except (KeyError,TypeError,ValueError):
-        aligned=False
-    if not aligned:
-        seconds=(end-start)/len(tokens)
-        return [(start+i*seconds,end if i==len(tokens)-1 else start+(i+1)*seconds,i)
-                for i in range(len(tokens))]
-    intervals=[]
-    cursor=start
-    for i,word in enumerate(words):
-        a=max(cursor,start,min(end,float(word["start"])))
-        if a>cursor:
-            intervals.append((cursor,a,-1))
-        b=max(a,min(end,float(word["end"])))
-        if i+1<len(words):
-            b=min(b,max(a,float(words[i+1]["start"])))
-        if b>a:
-            intervals.append((a,b,i))
-        cursor=b
-    if cursor<end:
-        intervals.append((cursor,end,-1))
-    return intervals
 
 def build_ass(direction:dict, settings:dict)->str:
     style=STYLE[direction["style"]]
