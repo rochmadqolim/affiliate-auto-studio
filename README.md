@@ -1,6 +1,8 @@
 ﻿# Affiliate Auto Studio
 
-**v0.10.3 — Subtitle Intelligence Fix**
+**v0.10.4 — Segmentation Recovery Fix**
+
+Jika Words on screen tidak dapat dipenuhi karena timestamp terlalu rapat, segmentasi otomatis melonggarkan jumlah kata dan memakai estimasi lokal bila perlu. Cue tetap berdurasi positif, maksimal 500 karakter, dan tidak memperpanjang video. Jika batas teknis benar-benar tidak dapat dipenuhi, transkrip pemulihan disimpan lokal. Gunakan Coba lagi pada project error tanpa upload ulang.
 
 ASR otomatis menyaring cue kosong, membagi cue panjang, dan mengelompokkan subtitle menurut Words on screen tersimpan (1–5 kata atau Full Sentence dengan batas natural). Timestamp kata yang tersedia dipertahankan, kata tanpa timestamp memakai estimasi lokal berbobot dan ditandai sebagai estimasi; timing yang sudah diketahui tidak disamaratakan. Review, Editing dan render memakai perhitungan yang sama. Kata sisipan tanpa ruang timing bisa tetap tampil tanpa highlight tersendiri; dalam kondisi ini kelompok cue dapat sedikit melebihi batas kata daripada menggeser timestamp yang terukur. Validasi manual/SRT tetap ketat. Tidak ada model atau dependency baru.
 
@@ -129,10 +131,10 @@ Beberapa bagian engine lintas platform, tetapi script instalasi dan deteksi LAN 
 
 ## 5. Instalasi
 
-Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.3 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
+Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.4 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
 
 ```powershell
-git clone --branch v0.10.3 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+git clone --branch v0.10.4 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
 cd AffiliateAutoStudio
 git switch -c main
 .\setup.bat

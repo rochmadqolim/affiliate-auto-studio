@@ -1,5 +1,10 @@
 # Release history
 
+## v0.10.4 — Segmentation Recovery Fix
+- Cue ASR yang tidak punya interval kosong lagi dipulihkan tanpa membuang teks. Jika Words on screen tidak mungkin dipenuhi, batas visual dilonggarkan; batas 500 karakter dan durasi positif tetap berlaku.
+- Estimasi lokal berbobot hanya untuk area yang tidak bisa dibagi; anchor yang masih muat dipertahankan. Kasus ekstrem memakai rentang lebih luas yang tetap dibatasi durasi video/range transkripsi ulang.
+- Retry memakai prepared video existing; checkpoint segmentasi lama yang belum selesai diperiksa kembali. Project lama, subtitle manual/import, render, history, dan model/dependency tidak diubah.
+
 ## v0.10.3 — Subtitle Intelligence Fix
 - ASR otomatis melewati cue kosong dan membagi hasil panjang sesuai Words on screen; Full Sentence memakai batas ucapan, tanda baca, panjang dan durasi. Validasi manual/import tetap ketat.
 - Timing mempertahankan anchor Whisper yang valid, termasuk saat ejaan/split/merge berubah; hanya kata tanpa boundary valid yang diestimasi berbobot, menggunakan batas VAD existing bila tersedia. Preview dan render memakai timeline identik; estimasi tidak diklaim sebagai forced alignment.

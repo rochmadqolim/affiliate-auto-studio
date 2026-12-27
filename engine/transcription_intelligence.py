@@ -86,62 +86,133 @@ def words_on_screen(settings):
     return value if type(value) is int and 0<=value<=5 else (5 if settings.get("content_mode")=="sharing" else 3)
 
 
-def segment_transcript(cues,total,chunk):
-    """Group ASR text using the saved visual chunk. Never compress media time.
-
-    Positive-duration cues and <=500 chars are required; a pathological long
-    token is divided without dropping any non-whitespace characters.
-    """
-    from .word_timing import repair_words,estimate,ms
-    words=[];previous_end=0.
-    for c in cues:
-        text=" ".join(str(c.get("text") or "").split())
-        if not text:continue
-        start,end=round(float(c["start"]),3),round(min(total,float(c["end"])),3)
-        if not all(map(math.isfinite,(start,end))) or start<0 or end<=start or start<previous_end-.001:
-            raise ValueError("Timestamp transkripsi tidak valid.")
-        start=max(start,previous_end)
-        if end<=start:raise ValueError("Durasi transkripsi tidak valid.")
-        previous_end=end
-        aligned=repair_words(start,end,text,c.get("words") or [],estimate_all=True)
-        for w in aligned:
-            if len(w["text"])>500:
-                fragments=[w["text"][i:i+500] for i in range(0,len(w["text"]),500)]
-                words.extend(estimate(fragments,w["start"],w["end"]))
-            else:words.append(w)
-    if not words:return []
-    groups=[]; group=[]
-    maxwords=chunk or 18
-    def flush():
-        if group:groups.append(list(group));group.clear()
+def _subtitle_groups(words,chunk):
+    """Normal visual grouping; None relaxes everything except the text limit."""
+    groups=[];group=[];chars=0
     for w in words:
         if group:
-            text=" ".join(x["text"] for x in group)
             gap=w["start"]-group[-1]["end"]
             sentence=group[-1]["text"].endswith((".","?","!","…"))
             clause=chunk==0 and (len(group)>=10 or group[-1]['end']-group[0]['start']>=4.2) and (group[-1]["text"].endswith((",",";",":")) or norm(w["text"]) in {"tapi","tetapi","karena","sedangkan","jadi","namun"})
-            if gap>=.38 or sentence or clause or len(group)>=maxwords or w["end"]-group[0]["start"]>(6.0 if not chunk else 3.8) or len(text)+1+len(w["text"])>min(500,140 if not chunk else 500):
-                flush()
+            soft=chunk is not None and (gap>=.38 or sentence or clause or len(group)>=(chunk or 18) or w["end"]-group[0]["start"]>(6.0 if not chunk else 3.8))
+            limit=140 if chunk==0 else 500
+            if soft or chars+1+len(w["text"])>limit:
+                groups.append(group);group=[];chars=0
+        chars+=len(w["text"])+bool(group)
         group.append(w)
-    flush()
-    # A zero-duration estimate between touching measured anchors cannot be a
-    # valid standalone cue. Attach it to the adjacent positive group.
+    if group:groups.append(group)
+    return groups
+
+
+def _attach_zero_groups(groups):
+    """Zero-length words may share an adjacent cue, never form a zero-length cue."""
+    from .word_timing import ms
     result=[];pending=[]
     for group in groups:
+        if pending and group[0]["start"]-pending[-1]["end"]>=.38:return None
         group=pending+group;pending=[]
         start,end=group[0]["start"],group[-1]["end"]
+        text=" ".join(w["text"] for w in group)
+        if len(text)>500:return None
         if ms(end)<=ms(start):
-            if result and len(result[-1]["text"])+1+len(" ".join(w["text"] for w in group))<=500:
+            if result and start-result[-1]["end"]<.38 and len(result[-1]["text"])+1+len(text)<=500:
                 result[-1]["words"].extend(group)
-                result[-1]["text"]=" ".join(w["text"] for w in result[-1]["words"])
+                result[-1]["text"]+=" "+text
                 result[-1]["end"]=max(result[-1]["end"],end)
             else:pending=group
             continue
-        text=" ".join(w["text"] for w in group)
-        if len(text)>500:
-            raise ValueError("Teks transkripsi terlalu rapat untuk dibagi pada timestamp valid.")
         result.append(dict(start=start,end=end,text=text,words=group))
-    if pending:raise ValueError("Tidak cukup durasi untuk membagi subtitle.")
+    if pending or len(result)>10000:return None
+    return result
+
+
+def _allocate_subtitle_groups(groups,start,end):
+    """Last-resort local timing, with a minimum of one millisecond per cue.
+
+    Relax visual grouping before altering measured timing. Keep intact positive
+    anchors by index; any word whose old bounds cannot fit is estimated only
+    between the surviving anchors. Never label a moved boundary as observed.
+    """
+    from .word_timing import estimate,ms,weight
+    lo,hi=ms(start),ms(end)
+    n=len(groups)
+    if not n:return []
+    if n>10000 or hi-lo<n:return None
+    base=min(34,(hi-lo)//n)
+    remaining=hi-lo-base*n
+    weights=[sum(weight(w["text"]) for w in group) for group in groups]
+    total=sum(weights);used=0;cursor=lo;result=[]
+    for i,(group,wgt) in enumerate(zip(groups,weights),1):
+        used+=wgt
+        stop=lo+base*i+remaining*used//total
+        a,b=cursor/1000,stop/1000
+        text=" ".join(w["text"] for w in group)
+        aligned=[];pos=0;last=a
+        for j,w in enumerate(group):
+            if a<=w["start"]<w["end"]<=b:
+                aligned.extend(estimate([x["text"] for x in group[pos:j]],last,w["start"]))
+                aligned.append(dict(w));last=w["end"];pos=j+1
+        aligned.extend(estimate([x["text"] for x in group[pos:]],last,b))
+        result.append(dict(start=a,end=b,text=text,words=aligned))
+        cursor=stop
+    return result
+
+
+def segment_transcript(cues,total,chunk,*,bounds=None):
+    """Preserve ASR text and observed times; relax word count only if necessary.
+
+    Recover zero-duration/overfull groups inside their source cue first. Only
+    if that cue has insufficient milliseconds use a wider permitted interval.
+    Media duration and strict manual/import validation are unchanged.
+    """
+    from .word_timing import repair_words,estimate
+    import logging
+    log=logging.getLogger("aas.transcription")
+    low,high=bounds if bounds is not None else (0.,total)
+    low,high=round(max(0.,low),3),round(min(total,high),3)
+    words=[];blocks=[];previous_end=low
+    for c in cues:
+        text=" ".join(str(c.get("text") or "").split())
+        if not text:continue
+        raw_start,raw_end=float(c["start"]),float(c["end"])
+        if not all(map(math.isfinite,(raw_start,raw_end))) or raw_end<raw_start or raw_start<0:
+            raise ValueError("Timestamp transkripsi tidak valid.")
+        start=min(high,max(low,previous_end,round(raw_start,3)))
+        end=max(start,min(high,round(raw_end,3)))
+        previous_end=end
+        aligned=repair_words(start,end,text,c.get("words") or [],estimate_all=True) if end>start else estimate(text.split(),start,end)
+        block=[]
+        for w in aligned:
+            if len(w["text"])>500:
+                fragments=[w["text"][i:i+500] for i in range(0,len(w["text"]),500)]
+                block.extend(estimate(fragments,w["start"],w["end"]))
+            else:block.append(w)
+        blocks.append((start,end,block));words.extend(block)
+    if not words:return []
+    normal=_attach_zero_groups(_subtitle_groups(words,chunk))
+    if normal is not None:return normal
+    result=[];fallback_count=0
+    for start,end,block in blocks:
+        local=_attach_zero_groups(_subtitle_groups(block,chunk))
+        if local is None:
+            fallback_count+=1
+            hard=_subtitle_groups(block,None)
+            local=_attach_zero_groups(hard)
+            if local is None:local=_allocate_subtitle_groups(hard,start,end)
+        if local is None:break
+        result.extend(local)
+    else:
+        if len(result)<=10000:
+            log.warning("Subtitle segmentation recovered using %s local fallback block(s)",fallback_count)
+            return result
+    # A source cue may be shorter than even the minimum legal partition.
+    # Widen only when necessary, never outside a partial-retry range.
+    hard=_subtitle_groups(words,None)
+    result=_allocate_subtitle_groups(hard,blocks[0][0],blocks[-1][1])
+    if result is None:result=_allocate_subtitle_groups(hard,low,high)
+    if result is None:
+        raise ValueError("Teks transkripsi tidak muat dalam durasi subtitle yang valid (maksimal 500 karakter per cue).")
+    log.warning("Subtitle segmentation recovered using wider bounded timing estimates")
     return result
 
 

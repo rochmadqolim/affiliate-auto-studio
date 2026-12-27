@@ -355,17 +355,25 @@ def transcribe_prepared(pid,prepared,total,settings,base,span,start=None,end=Non
     clipped=[]
     for c in raw:
         if not str(c.get("text") or "").strip():continue
-        if c["start"]>=total or (start is not None and c["start"]<start-.001):continue
-        c["end"]=min(total,c["end"],end if end is not None else total)
-        if c["end"]>c["start"]:
+        if c["start"]>total or (start is not None and c["start"]<start-.001) or (end is not None and c["start"]>end):continue
+        c={**c,"end":min(total,c["end"],end if end is not None else total)}
+        if c["end"]>=c["start"]:
             clipped.append(c)
     from engine.script_guide import guide
     script=settings.get("reference_script","")
     if script.strip():
         if start is None:write_json(folder(pid)/"raw_whisper.json",clipped)
         clipped=guide(clipped,script)
-    grouped=segment_transcript(clipped,total,words_on_screen(settings))
-    return validate(grouped,total,grouped)
+    try:
+        grouped=segment_transcript(clipped,total,words_on_screen(settings),
+                                   bounds=(start if start is not None else 0.,end if end is not None else total))
+        return validate(grouped,total,grouped)
+    except ValueError:
+        # Keep the recognized text locally in the rare genuinely impossible
+        # case; never replace an existing reviewed transcript with invalid cues.
+        try:write_json(folder(pid)/"segmentation_recovery.json",{"start":start,"end":end,"cues":clipped})
+        except OSError:LOG.warning("Unable to save segmentation recovery project=%s",pid,exc_info=True)
+        raise
 
 def deferred_preview(pid):
     """Optional proxy runs serially after Review is committed; never changes project status."""
@@ -622,12 +630,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.10.3 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.10.4 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.10.3",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.10.4",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -767,7 +775,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.10.3","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.10.4","resource":resources.report(),"default_model":recommended_model()}
 
 class SessionLimit(BaseModel):
     limit:int=Field(ge=1,le=5,strict=True)

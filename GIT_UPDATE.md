@@ -22,11 +22,11 @@ The existing origin is retained. If there is no origin because this is a *new in
 
 Optionally create a GitHub Release from the immutable v0.6.1 tag (Releases > Draft a new release > choose existing tag). The updater fetches stable Git tags, so the GitHub Releases UI is optional. It does not use paid APIs or require credentials to fetch a public repo. Publishing commits or releases still requires maintainer authorization.
 
-## Fresh installation for new users (after v0.10.3 is published)
+## Fresh installation for new users (after v0.10.4 is published)
 
 Clone the exact stable tag into a **new** folder, not over any existing project:
 ```powershell
-git clone --branch v0.10.3 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+git clone --branch v0.10.4 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
 cd AffiliateAutoStudio
 git switch -c main
 .\setup.bat
