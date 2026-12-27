@@ -215,7 +215,7 @@ def ensure_config(root):
 def setup(root, dev=False):
     if not (3, 10) <= sys.version_info[:2] <= (3, 14):
         raise SetupError("Python 3.10–3.14 diperlukan (3.12 disarankan).")
-    say("Affiliate Auto Studio v0.10.1 | " + ("Developer Setup" if dev else "Standard Setup"))
+    say("Affiliate Auto Studio v0.10.2 | " + ("Developer Setup" if dev else "Standard Setup"))
     check_system(root, dev)
     with idle_lock(root):
         # Validate local defaults before doing downloads; never reset an existing config.

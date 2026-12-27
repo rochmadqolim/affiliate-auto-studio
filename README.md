@@ -1,6 +1,10 @@
 ﻿# Affiliate Auto Studio
 
-**v0.10.1 — Publishing Tracker & Overview Simplification**
+**v0.10.2 — Render Management**
+
+Pada Exports > Render history, gunakan ikon tempat sampah untuk menghapus satu hasil render setelah konfirmasi. Video final, thumbnail dan folder output terkait dihapus; project, subtitle, konfigurasi serta ledger produksi/publikasi tetap tersimpan. Jika output terakhir dihapus, project yang sudah disetujui tetap siap dirender kembali. Project ter-pin, proses render aktif, folder bersama, download aktif, dan preview yang masih memiliki lease dilindungi. Preview final memperbarui lease setiap 15 detik; lease berakhir setelah 60 detik jika browser tak lagi aktif. Tidak ada dependency baru.
+
+### Publishing Tracker & Overview Simplification
 
 Pada Exports > Render history, tekan ikon centang per hasil render untuk menandai Published. Tekan kembali untuk membatalkan. Status dan waktu penandaan disimpan lokal, tersinkron melalui polling pada sesi perangkat lain. Ini bukan upload atau verifikasi otomatis oleh platform. Project History menampilkan jumlah Published per output dan filter publikasi.
 
@@ -119,10 +123,10 @@ Beberapa bagian engine lintas platform, tetapi script instalasi dan deteksi LAN 
 
 ## 5. Instalasi
 
-Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.1 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
+Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.2 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
 
 ```powershell
-git clone --branch v0.10.1 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+git clone --branch v0.10.2 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
 cd AffiliateAutoStudio
 git switch -c main
 .\setup.bat

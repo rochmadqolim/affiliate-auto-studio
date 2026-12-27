@@ -50,6 +50,7 @@ class Storage:
         self.m=main
         self.leases={}
         self.requests={}
+        self.output_views={}
         self.cached=None
         self.last_scan=0
         self.next_run=0
@@ -96,9 +97,26 @@ class Storage:
             n=self.requests.get(pid,0)-1
             if n>0:self.requests[pid]=n
             else:self.requests.pop(pid,None)
+    def output_view(self,pid,oid,viewer,active=True):
+        """A short-lived, renewable preview lease; no persistent device data."""
+        with self.m.LOCK:
+            t=time.monotonic()
+            self.output_views={k:v for k,v in self.output_views.items() if v>t}
+            key=(pid,oid,viewer)
+            if active:
+                if key not in self.output_views and len(self.output_views)>=256:
+                    raise HTTPException(409,"Terlalu banyak preview aktif.")
+                self.output_views[key]=t+60
+            else:
+                self.output_views.pop(key,None)
+    def viewing_output(self,pid,oid=None):
+        with self.m.LOCK:
+            t=time.monotonic()
+            self.output_views={k:v for k,v in self.output_views.items() if v>t}
+            return any(project==pid and (oid is None or output==oid) for project,output,_ in self.output_views)
     def meta(self,p,d,t,own_request=False):
         pid=p['id']; pinned=pid in d['pins']
-        active=p['status'] in self.m.BUSY or self.leases.get(pid,0)>t or self.requests.get(pid,0)>(1 if own_request else 0)
+        active=p['status'] in self.m.BUSY or self.leases.get(pid,0)>t or self.requests.get(pid,0)>(1 if own_request else 0) or self.viewing_output(pid)
         days=d['policy']['completed_days' if p['status']=='rendered' else 'unfinished_days']
         expires=max(epoch(p.get('updated_at')),d['grace_until']-days*86400)+days*86400
         state='pinned' if pinned else 'active' if active else 'expired' if expires<=t else 'soon' if expires<=t+86400 else 'normal'

@@ -1,5 +1,10 @@
 # Release history
 
+## v0.10.2 — Render Management
+- Exports: hapus satu hasil render melalui ikon tempat sampah dengan konfirmasi. Bersihkan folder output terkait; project, subtitle, konfigurasi, dan render lain tetap tersimpan.
+- Statistik historis produksi dan publikasi dipertahankan; output terakhir yang dihapus tidak menghapus approval. Proteksi project ter-pin, proses aktif, folder bersama, download, dan lease preview multi-device.
+- Folder dipindahkan sementara sebelum commit SQLite dan dipulihkan jika commit gagal. Tidak ada dependency baru.
+
 ## v0.10.1 — Publishing Tracker & Overview Simplification
 - Exports: tandai Published secara manual per hasil render, waktu otomatis dan pembatalan melalui ikon yang sama. Status terpisah dari project, dengan revision untuk konflik antar perangkat. Tidak ada upload atau share langsung.
 - Project History: jumlah Published per output serta filter status publikasi. Overview: Draft aktif, Konten selesai per project, Total render, Published per output, dan grafik produksi vs publikasi. Distribusi konten, framework, rata-rata dan render ulang tidak lagi ditampilkan; periode dan filter mode tetap.

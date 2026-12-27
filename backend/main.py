@@ -620,12 +620,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.10.1 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.10.2 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.10.1",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.10.2",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -663,7 +663,7 @@ class StorageGuard:
         try:
             if pid:
                 await run_in_threadpool(STORAGE.begin,pid);begun=True
-                if method not in {"GET","HEAD","OPTIONS","DELETE"} and not path.endswith("/pin"):
+                if method not in {"GET","HEAD","OPTIONS","DELETE"} and not path.endswith("/pin") and "/output-view/" not in path:
                     await run_in_threadpool(STORAGE.touch,pid)
             if multipart:
                 try:length=int(headers.get(b"content-length",b"0"))
@@ -765,7 +765,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.10.1","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.10.2","resource":resources.report(),"default_model":recommended_model()}
 
 class SessionLimit(BaseModel):
     limit:int=Field(ge=1,le=5,strict=True)
@@ -1271,6 +1271,82 @@ def output_record(pid,oid):
     record=next((o for o in p["outputs"] if o["id"]==oid),None)
     if not record: raise HTTPException(404,"Output tidak ditemukan.")
     return record
+
+@app.post("/api/projects/{pid}/outputs/{oid}/output-view/{viewer}")
+def start_output_view(pid:str,oid:str,viewer:str):
+    if not re.fullmatch(r"[a-f0-9]{32}",viewer):
+        raise HTTPException(422,"ID preview tidak valid.")
+    with LOCK:
+        output_file(output_record(pid,oid),"video")
+        STORAGE.output_view(pid,oid,viewer)
+    return {"active":True}
+
+@app.delete("/api/projects/{pid}/outputs/{oid}/output-view/{viewer}")
+def end_output_view(pid:str,oid:str,viewer:str):
+    if not re.fullmatch(r"[a-f0-9]{32}",viewer):
+        raise HTTPException(422,"ID preview tidak valid.")
+    STORAGE.output_view(pid,oid,viewer,False)
+    return {"active":False}
+
+@app.delete("/api/projects/{pid}/outputs/{oid}")
+def delete_render_output(pid:str,oid:str):
+    """Delete exactly one owned output; preserve project data and ledgers."""
+    with LOCK,measured("delete_render_output",pid):
+        p=get(pid);ensure_idle(p)
+        matches=[o for o in p["outputs"] if o["id"]==oid]
+        if not matches:raise HTTPException(404,"Output tidak ditemukan.")
+        if len(matches)!=1:raise HTTPException(409,"ID hasil render tidak unik.")
+        record=matches[0]
+        if pid in STORAGE.read()["pins"]:raise HTTPException(409,"Unpin project sebelum menghapus hasil render.")
+        if STORAGE.requests.get(pid,0)>1 or STORAGE.viewing_output(pid,oid):
+            raise HTTPException(409,"Hasil render sedang diakses. Tutup preview atau tunggu download selesai, lalu coba lagi.")
+        path=deletion_path(OUTPUT,record.get("folder"))
+        con=connect()
+        staged=None
+        try:
+            # Refuse shared folders, including duplicate references within one project.
+            for raw, in con.execute("SELECT body FROM projects"):
+                q=json.loads(raw)
+                for other in q.get("outputs",[]):
+                    if q["id"]==pid and other.get("id")==oid:continue
+                    if isinstance(other.get("folder"),str) and other["folder"].casefold()==path.name.casefold():
+                        raise HTTPException(409,"Folder hasil render juga dirujuk output lain.")
+            if path.exists():
+                target=path.parent/(".aas-delete-"+uuid.uuid4().hex)
+                path.rename(target)
+                staged=target
+            # Preserve old output metadata before removing it from the live project.
+            production.init(con)
+            production.record_project(con,p)
+            p["outputs"]=[o for o in p["outputs"] if o["id"]!=oid]
+            if not p["outputs"] and p["status"]=="rendered":
+                approved=p.get("approved_revision")==p.get("revision") and bool(p.get("cues"))
+                p.update(status="approved" if approved else "needs_review",stage="review",progress=100,
+                         message="Hasil render dihapus. Project tetap tersimpan.",error=None)
+            p["updated_at"]=now()
+            con.execute("UPDATE projects SET updated=?,body=? WHERE id=?",(p["updated_at"],json.dumps(p,ensure_ascii=False),pid))
+            con.commit()
+        except Exception as exc:
+            con.rollback()
+            if staged is not None:
+                try:staged.rename(path)
+                except OSError:
+                    LOG.exception("output restore failed project=%s output=%s staged=%s",pid,oid,staged)
+                    raise HTTPException(409,"Penghapusan gagal; pemulihan folder tidak lengkap. Periksa log: "+str(staged)) from exc
+            if isinstance(exc,HTTPException):raise
+            LOG.exception("output deletion failed project=%s output=%s",pid,oid)
+            raise HTTPException(409,"Hasil render gagal dihapus. Tutup video/folder yang sedang digunakan lalu coba lagi.") from exc
+        finally:
+            con.close()
+        warnings=[]
+        if staged is not None:
+            try:shutil.rmtree(staged)
+            except OSError:
+                LOG.exception("output cleanup failed project=%s output=%s staged=%s",pid,oid,staged)
+                warnings.append(str(staged))
+        STORAGE.cached=None
+        LOG.info("output deleted project=%s output=%s cleanup_pending=%d",pid,oid,len(warnings))
+        return {"id":oid,"deleted":True,"cleanup_pending":warnings,"project":public(p)}
 
 class PublicationRequest(BaseModel):
     published: bool=Field(strict=True)

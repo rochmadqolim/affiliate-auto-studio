@@ -1122,3 +1122,8 @@ input[type=checkbox]:not(.switch){accent-color:var(--accent-fill)}
  .overview-legend{font-size:10px}
  .mobile-history .history-filters{flex-basis:100%}
 }
+
+/* v0.10.2 — compact destructive action, existing confirmation dialog. */
+.render-delete-action{color:var(--error-text)}
+.render-delete-action:hover:not(:disabled){color:var(--error-text);background:var(--error-bg)}
+.delete-dialog .delete-heading p{overflow-wrap:anywhere}

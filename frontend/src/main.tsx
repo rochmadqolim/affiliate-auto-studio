@@ -300,6 +300,11 @@ function App(){
   const [asrScript,setAsrScript]=useState('')
   const [asrVocabulary,setAsrVocabulary]=useState('')
   const [activeOutput,setActiveOutput]=useState<Output|null>(null)
+  const [renderDeleteTarget,setRenderDeleteTarget]=useState<{pid:string;output:Output}|null>(null)
+  const [renderDeleting,setRenderDeleting]=useState(false)
+  const [renderDeleteError,setRenderDeleteError]=useState('')
+  const renderDeleteDialog=useRef<HTMLDialogElement>(null)
+  const releaseOutputView=useRef<(()=>Promise<void>)|null>(null)
   const [publicationPending,setPublicationPending]=useState<string|null>(null)
   const publicationInFlight=useRef(false)
   const [colorChoice,setColorChoice]=useState<{id:string;value:ColorTreatment}|null>(null)
@@ -314,6 +319,44 @@ function App(){
   const pendingSeek=useRef<number|null>(null)
   const importRef=useRef<HTMLInputElement>(null)
   const p=projects.find(item=>item.id===selected)
+  // Keep final preview protected even when the native video buffer has no
+  // outstanding Range request. Lease expires if the browser disappears.
+  useEffect(()=>{
+    if(!selected||!activeOutput)return
+    const viewer=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
+    const path='/projects/'+encodeURIComponent(selected)+'/outputs/'+encodeURIComponent(activeOutput.id)+'/output-view/'+viewer
+    let closed=false,inFlight:Promise<unknown>|null=null,release:Promise<void>|null=null
+    const pulse=()=>{
+      if(closed||inFlight)return
+      inFlight=api(path,{method:'POST'}).catch(()=>{}).finally(()=>{inFlight=null})
+    }
+    const stop=()=>{
+      if(release)return release
+      closed=true
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange',resume)
+      release=(async()=>{if(inFlight)await inFlight;try{await api(path,{method:'DELETE',keepalive:true})}catch{}})()
+      return release
+    }
+    const resume=()=>{if(document.visibilityState==='visible')pulse()}
+    const timer=setInterval(pulse,15000)
+    document.addEventListener('visibilitychange',resume)
+    releaseOutputView.current=stop
+    pulse()
+    return()=>{if(releaseOutputView.current===stop)releaseOutputView.current=null;void stop()}
+  },[selected,activeOutput?.id])
+  useEffect(()=>{
+    if(activeOutput&&!p?.outputs.some(o=>o.id===activeOutput.id)){
+      const video=videoRef.current
+      if(video){video.pause();video.removeAttribute('src');video.load()}
+      setActiveOutput(null);setVideoPlaying(false)
+    }
+  },[p?.outputs,activeOutput?.id])
+  useEffect(()=>{
+    const dialog=renderDeleteDialog.current
+    if(renderDeleteTarget&&dialog&&!dialog.open)dialog.showModal()
+    if(!renderDeleteTarget&&dialog?.open)dialog.close()
+  },[renderDeleteTarget])
   const affiliate=!!p&&p.settings.content_mode!=='sharing'
   const framing=useFramingDraft(affiliate&&p?{id:p.id,revision:p.revision,framingRevision:p.framing_revision??0,value:normalizeFraming(p.settings.framing??DEFAULT_FRAMING)}:null,(id,saved)=>{
     refreshGeneration.current++
@@ -511,6 +554,40 @@ function App(){
     }catch(e){setDeleteError((e as Error).message)}
     finally{setDeleting(false);setWorking(false)}
   }
+  const deleteRender=async()=>{
+    const target=renderDeleteTarget
+    if(!target||renderDeleting||working||studioPending||publicationInFlight.current)return
+    const project=projects.find(item=>item.id===target.pid)
+    if(!project||busy(project)||!project.outputs.some(o=>o.id===target.output.id)){
+      setRenderDeleteError('Hasil render sudah tidak tersedia atau project sedang diproses.');return
+    }
+    setRenderDeleteError('')
+    flushSync(()=>{setRenderDeleting(true);setWorking(true)})
+    try{
+      if(selected===target.pid&&activeOutput?.id===target.output.id){
+        const release=releaseOutputView.current
+        const video=videoRef.current
+        if(video){video.pause();video.removeAttribute('src');video.load()}
+        flushSync(()=>{setActiveOutput(null);setVideoPlaying(false);setCurrentTime(0);pendingSeek.current=null})
+        if(release)await release()
+      }
+      const result=await api<{id:string;deleted:boolean;cleanup_pending:string[];project:Project}>('/projects/'+encodeURIComponent(target.pid)+'/outputs/'+encodeURIComponent(target.output.id),{method:'DELETE'})
+      if(!result.deleted)throw new Error('Penghapusan belum dikonfirmasi.')
+      refreshGeneration.current++
+      // Merge only the output mutation, preserving locally unsaved subtitle
+      // and editing settings and any newer publication state from polling.
+      setProjects(old=>old.map(item=>{
+        if(item.id!==target.pid)return item
+        const outputs=item.outputs.filter(o=>o.id!==target.output.id)
+        const next=result.project
+        return item.updated_at<=next.updated_at?{...item,outputs,status:next.status,stage:next.stage,progress:next.progress,message:next.message,error:next.error,updated_at:next.updated_at}:{...item,outputs}
+      }))
+      setRenderDeleteTarget(null)
+      notify('success','Hasil render dihapus. Project tetap tersimpan.')
+      if(result.cleanup_pending.length)notify('warning','Output dihapus dari Studio, tetapi folder belum sepenuhnya dibersihkan. Periksa log.')
+    }catch(e){setRenderDeleteError((e as Error).message)}
+    finally{setRenderDeleting(false);setWorking(false);void refresh();void refreshStorage()}
+  }
   const togglePublication=async(pid:string,o:Output)=>{
     if(publicationInFlight.current)return
     publicationInFlight.current=true;setPublicationPending(o.id)
@@ -645,6 +722,13 @@ function App(){
         {deleteTarget&&busy(deleteTarget)&&<p className="delete-warning">Project sedang diproses. Tunggu hingga selesai.</p>}
         <div className="delete-actions"><button className="secondary" autoFocus disabled={deleting} onClick={()=>setDeleteOpen(false)}>Batal</button><button className="delete-confirm" disabled={deleting||working||!deleteTarget||busy(deleteTarget)} onClick={()=>void deleteProject()}>{deleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {deleting?'Menghapus…':'Hapus permanen'}</button></div>
       </dialog>
+      <dialog ref={renderDeleteDialog} className="delete-dialog" aria-labelledby="render-delete-title" onCancel={e=>{e.preventDefault();if(!renderDeleting)setRenderDeleteTarget(null)}}>
+        <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="render-delete-title">Hapus hasil render?</h2><p>{renderDeleteTarget?.output.video_filename??renderDeleteTarget?.output.folder}</p></div></div>
+        <p>Video final, thumbnail dan folder render ini akan dihapus permanen. Project, subtitle, serta statistik produksi tetap tersimpan.</p>
+        {renderDeleteTarget?.output.published_at&&<p className="delete-warning">Output sudah ditandai Published. Status historis tetap tercatat di Overview.</p>}
+        {renderDeleteError&&<div role="alert" className="notice danger"><AlertTriangle size={18}/><span>{renderDeleteError}</span></div>}
+        <div className="delete-actions"><button className="secondary" autoFocus disabled={renderDeleting} onClick={()=>setRenderDeleteTarget(null)}>Batal</button><button className="delete-confirm" disabled={renderDeleting||working||!renderDeleteTarget} onClick={()=>void deleteRender()}>{renderDeleting?<LoaderCircle className="spin" size={17}/>:<Trash2 size={17}/>} {renderDeleting?'Menghapus…':'Hapus render'}</button></div>
+      </dialog>
       <div className="workspace-content" hidden={historyOpen}>
       {!p?<NewProject health={health} onCreate={create} working={working} mobile={mobile}/>:<>
         <div className="steps">{stages.map(({label,icon:Icon},i)=><div key={label} className={'step '+(stageIndex>=i?'current':'')+(stageIndex>i?' complete':'')}><div className="step-icon">{stageIndex>i?<Check size={15}/>:<Icon size={17}/>}</div><span>{label}</span>{i!==3&&<div className="step-line"/>}</div>)}</div>
@@ -772,7 +856,7 @@ function App(){
             </div>
             <div className="workspace-pane" hidden={tab!=='exports'}>
             {!p.outputs.length&&<section className="panel empty-state"><Film size={33}/><strong>Belum ada output</strong><p>Approve subtitle dan render final untuk menyimpan video dan thumbnail.</p></section>}
-            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row render-output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>{o.video_filename??'final.mp4'} · Subtitle rev {o.revision}{o.duration?' · '+time(o.duration):''}</small>{o.opening_hook?.action==='cold_copy'&&<small>Cold Copy · +{o.opening_hook.added_seconds.toFixed(2)} detik</small>}{o.sharing_profile&&<small>{SHARING_PROFILES[o.sharing_profile]?.label??o.sharing_profile}</small>}{o.smart_color&&<small>Color · {o.smart_color.locked?'Warm (prepared)':COLOR_LABELS[o.smart_color.effective]}</small>}{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download={o.cover_filename??'cover.jpg'}>Download thumbnail</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}{o.published_at&&<small className="publication-date">Published · {new Date(o.published_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</small>}</div><div className="render-output-actions"><button className="icon-btn" title="Preview hasil" onClick={()=>{setCanvasMode('video');stopHookPreview();setActiveOutput(o)}}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});notify('success','Folder dibuka.')}catch(e){notify('error',(e as Error).message)}}}><FolderOpen size={18}/></button><button type="button" className={'icon-btn publication-action'+(o.published_at?' is-published':'')} title={o.published_at?'Batalkan tanda Published':'Tandai Published'} aria-label={o.published_at?'Batalkan tanda Published':'Tandai Published'} aria-pressed={!!o.published_at} disabled={publicationPending!==null} onClick={()=>void togglePublication(p.id,o)}>{publicationPending===o.id?<LoaderCircle size={18} className="spin"/>:<CheckCircle2 size={18}/>}</button></div></div>)}</section>}
+            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row render-output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>{o.video_filename??'final.mp4'} · Subtitle rev {o.revision}{o.duration?' · '+time(o.duration):''}</small>{o.opening_hook?.action==='cold_copy'&&<small>Cold Copy · +{o.opening_hook.added_seconds.toFixed(2)} detik</small>}{o.sharing_profile&&<small>{SHARING_PROFILES[o.sharing_profile]?.label??o.sharing_profile}</small>}{o.smart_color&&<small>Color · {o.smart_color.locked?'Warm (prepared)':COLOR_LABELS[o.smart_color.effective]}</small>}{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download={o.cover_filename??'cover.jpg'}>Download thumbnail</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}{o.published_at&&<small className="publication-date">Published · {new Date(o.published_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</small>}</div><div className="render-output-actions"><button className="icon-btn" title="Preview hasil" onClick={()=>{setCanvasMode('video');stopHookPreview();setActiveOutput(o)}}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});notify('success','Folder dibuka.')}catch(e){notify('error',(e as Error).message)}}}><FolderOpen size={18}/></button><button type="button" className={'icon-btn publication-action'+(o.published_at?' is-published':'')} title={o.published_at?'Batalkan tanda Published':'Tandai Published'} aria-label={o.published_at?'Batalkan tanda Published':'Tandai Published'} aria-pressed={!!o.published_at} disabled={publicationPending!==null} onClick={()=>void togglePublication(p.id,o)}>{publicationPending===o.id?<LoaderCircle size={18} className="spin"/>:<CheckCircle2 size={18}/>}</button><button type="button" className="icon-btn render-delete-action" title="Hapus hasil render" aria-label={'Hapus hasil render '+o.folder} disabled={working||isBusy||studioPending||publicationPending!==null} onClick={()=>{setRenderDeleteError('');setRenderDeleteTarget({pid:p.id,output:o})}}><Trash2 size={17}/></button></div></div>)}</section>}
             {p.settings.content_mode!=='sharing'&&!!p.outputs.length&&<SmartCaption key={p.id} id={p.id}/>}
             </div>
           </div>
