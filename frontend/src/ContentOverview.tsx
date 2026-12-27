@@ -1,14 +1,13 @@
 import {useEffect,useState} from 'react'
-import {CalendarDays,ChevronLeft,ChevronRight,FilePenLine,CheckCircle2,Film,RefreshCw,LoaderCircle,BarChart3,AlertTriangle} from 'lucide-react'
+import {CalendarDays,ChevronLeft,ChevronRight,FilePenLine,CheckCircle2,Film,CheckCheck,RefreshCw,LoaderCircle,BarChart3,AlertTriangle} from 'lucide-react'
 import {ThemedSelect} from './Controls'
 
 type Period='day'|'week'|'month'|'year'
 type Mode='all'|'affiliate'|'sharing'
-type Bucket={label:string;affiliate:number;sharing:number;renders:number}
+type Bucket={label:string;affiliate:number;sharing:number;renders:number;published:number}
 type Overview={
   period:Period;mode:Mode;start:string;end:string;today:string;previous:string|null;next:string|null
-  draft:number;completed:number;renders:number;rerenders:number;days:number
-  distribution:{affiliate:number;sharing:number};frameworks:Record<'AIDA'|'PAS'|'BAB',number>
+  draft:number;completed:number;renders:number;published:number
   buckets:Bucket[];tracking_since:string|null
 }
 const periods:[Period,string][]=[['day','Harian'],['week','Mingguan'],['month','Bulanan'],['year','Tahunan']]
@@ -32,36 +31,19 @@ function niceScale(max:number){
   return (ratio<=2?2:ratio<=5?5:10)*magnitude
 }
 function Trend({data}:{data:Overview}){
-  const peak=niceScale(Math.max(0,...data.buckets.map(x=>x.affiliate+x.sharing)))
+  const peak=niceScale(Math.max(0,...data.buckets.flatMap(x=>[x.affiliate+x.sharing,x.published])))
   return <section className="overview-card overview-trend" aria-labelledby="production-trend-title">
-    <div className="overview-card-head"><h2 id="production-trend-title">Tren produksi</h2><small>Konten selesai</small></div>
-    {data.completed===0&&<p className="overview-empty">Belum ada konten selesai pada periode ini.</p>}
-    <div className="overview-chart" role="img" aria-label={data.buckets.map(b=>b.label+': Affiliate '+b.affiliate+', Sharing '+b.sharing).join('; ')}>
+    <div className="overview-card-head"><h2 id="production-trend-title">Tren produksi &amp; publikasi</h2></div>
+    {data.completed===0&&data.published===0&&<p className="overview-empty">Belum ada konten selesai atau Published pada periode ini.</p>}
+    <div className="overview-chart" role="img" aria-label={data.buckets.map(b=>b.label+': Konten selesai '+(b.affiliate+b.sharing)+', Published '+b.published).join('; ')}>
       <div className="overview-axis" aria-hidden="true"><span>{number(peak)}</span><span>{number(peak/2)}</span><span>0</span></div>
       <div className="overview-bars" style={{gridTemplateColumns:'repeat('+data.buckets.length+',minmax(0,1fr))'}} aria-hidden="true">
-        {data.buckets.map(b=><div className="overview-bar-col" key={b.label} title={b.label+' · Affiliate '+b.affiliate+' · Sharing '+b.sharing}>
-          <div className="overview-bar-slot"><div className="overview-bar-stack" style={{height:pct(b.affiliate+b.sharing,peak)+'%'}}>
-            {b.sharing>0&&<i className="overview-sharing" style={{flex:b.sharing}}/>}{b.affiliate>0&&<i className="overview-affiliate" style={{flex:b.affiliate}}/>}
-          </div></div><small>{b.label}</small>
+        {data.buckets.map(b=><div className="overview-bar-col" key={b.label} title={b.label+' · Konten selesai '+(b.affiliate+b.sharing)+' · Published '+b.published}>
+          <div className="overview-bar-slot"><i className="overview-completed-bar" style={{height:pct(b.affiliate+b.sharing,peak)+'%'}}/><i className="overview-published-bar" style={{height:pct(b.published,peak)+'%'}}/></div><small>{b.label}</small>
         </div>)}
       </div>
     </div>
-    <div className="overview-legend"><span><i className="overview-affiliate"/>Affiliate</span><span><i className="overview-sharing"/>Sharing</span></div>
-    <div className="overview-trend-footer"><div><small>Rata-rata konten/hari</small><strong>{(data.completed/Math.max(1,data.days)).toLocaleString('id-ID',{maximumFractionDigits:1,minimumFractionDigits:1})}</strong></div><div><small>Render ulang</small><strong>{number(data.rerenders)}</strong></div></div>
-  </section>
-}
-function Distribution({data}:{data:Overview}){
-  const {affiliate,sharing}=data.distribution
-  return <section className="overview-card overview-distribution" aria-labelledby="distribution-heading"><div className="overview-card-head"><h2 id="distribution-heading">Distribusi konten</h2></div>
-    <div className="overview-distribution-meter" aria-hidden="true"><i className="overview-affiliate" style={{width:pct(affiliate,data.completed)+'%'}}/><i className="overview-sharing" style={{width:pct(sharing,data.completed)+'%'}}/></div>
-    {([['affiliate','Affiliate',affiliate],['sharing','Sharing',sharing]] as const).map(([key,label,n])=><div className="overview-distribution-row" key={key}><span><i className={'overview-'+key}/>{label}</span><strong>{number(n)}</strong><small>{Math.round(pct(n,data.completed))}%</small></div>)}
-  </section>
-}
-function Frameworks({data}:{data:Overview}){
-  const total=data.distribution.affiliate
-  return <section className="overview-card overview-framework" aria-labelledby="framework-heading"><div className="overview-card-head"><h2 id="framework-heading">Content framework</h2></div>
-    {(['AIDA','PAS','BAB'] as const).map(name=><div className="overview-framework-row" key={name}><span>{name}</span><div className="overview-framework-meter"><i style={{width:pct(data.frameworks[name],total)+'%'}}/></div><strong>{number(data.frameworks[name])}</strong></div>)}
-    {total!==Object.values(data.frameworks).reduce((a,b)=>a+b,0)&&<small>Riwayat lama tanpa framework yang diketahui tidak masuk distribusi ini.</small>}
+    <div className="overview-legend"><span><i className="overview-completed-bar"/>Konten selesai (project)</span><span><i className="overview-published-bar"/>Published (output)</span></div>
   </section>
 }
 export function ContentOverview({refreshKey}:{refreshKey:string}){
@@ -110,11 +92,12 @@ export function ContentOverview({refreshKey}:{refreshKey:string}){
       {data&&<>
         <div className="overview-stats">
           {([{label:'Draft aktif',value:data.draft,description:'Saat ini',Icon:FilePenLine,kind:'draft'},
-             {label:'Konten selesai',value:data.completed,description:'Render pertama',Icon:CheckCircle2,kind:'completed'},
-             {label:'Total render',value:data.renders,description:'Semua yang berhasil',Icon:Film,kind:'renders'}]).map(({label,value,description,Icon,kind})=><section className={'overview-stat overview-'+kind} key={kind}><Icon size={19}/><strong>{number(value)}</strong><span>{label}</span><small>{description}</small></section>)}
+             {label:'Konten selesai',value:data.completed,description:'Per project · render pertama',Icon:CheckCircle2,kind:'completed'},
+             {label:'Total render',value:data.renders,description:'Semua yang berhasil',Icon:Film,kind:'renders'},
+             {label:'Published',value:data.published,description:'Output ditandai manual',Icon:CheckCheck,kind:'published'}]).map(({label,value,description,Icon,kind})=><section className={'overview-stat overview-'+kind} key={kind}><Icon size={19}/><strong>{number(value)}</strong><span>{label}</span><small>{description}</small></section>)}
         </div>
-        <div className="overview-layout"><Trend data={data}/><div className="overview-details"><Distribution data={data}/>{mode!=='sharing'&&<Frameworks data={data}/>}</div></div>
-        <p className="overview-footnote"><BarChart3 size={14}/> Statistik mencakup hasil render yang masih tercatat saat upgrade dan produksi berikutnya. Riwayat yang sudah terhapus sebelum upgrade tidak tersedia. Periode mengikuti waktu lokal laptop.</p>
+        <Trend data={data}/>
+        <p className="overview-footnote"><BarChart3 size={14}/> Konten selesai dihitung pada render pertama; Published dihitung saat output ditandai manual. Statistik yang sudah tercatat tetap ada setelah cleanup. Periode mengikuti waktu lokal laptop.</p>
       </>}
     </div>
   </section>

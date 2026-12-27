@@ -1,5 +1,10 @@
 # Release history
 
+## v0.10.1 — Publishing Tracker & Overview Simplification
+- Exports: tandai Published secara manual per hasil render, waktu otomatis dan pembatalan melalui ikon yang sama. Status terpisah dari project, dengan revision untuk konflik antar perangkat. Tidak ada upload atau share langsung.
+- Project History: jumlah Published per output serta filter status publikasi. Overview: Draft aktif, Konten selesai per project, Total render, Published per output, dan grafik produksi vs publikasi. Distribusi konten, framework, rata-rata dan render ulang tidak lagi ditampilkan; periode dan filter mode tetap.
+- Ledger publikasi lokal bertahan setelah cleanup dan rollback; status lama tidak direkonstruksi. Tidak ada dependency baru. Fitur editing dan rendering existing dipertahankan.
+
 ## v0.10.0 — Safe Zone & Framing
 - Affiliate: panduan Safe Zone normal Shopee dengan toggle toolbar, peringatan subtitle aktif dan soft snapping. Area promosi sementara hanya peringatan; tidak ada simulasi kartu produk, logo, atau platform selector. Guide tidak ikut dirender.
 - Editing > Video Framing: Position X/Y, scale 100–150%, Auto Fill, Reset, preview real-time dan Auto Save. Crop proporsional sebelum subtitle/overlay hook; frame rate, output 9:16, audio dan timing tetap.

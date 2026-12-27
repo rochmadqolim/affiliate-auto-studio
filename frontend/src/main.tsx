@@ -35,7 +35,8 @@ type Word={start:number;end:number;text:string;probability?:number}
 type Cue={start:number;end:number;text:string;words?:Word[]}
 type HookCandidate={cue_index:number;start:number;end:number;text:string;added_seconds:number;action:'cold_copy'|'already_opening'}
 type OpeningHook={selected:HookCandidate|null;recommended:HookCandidate|null;eligible_indices:number[]}
-type Output={sharing_profile?:SharingProfile;id:string;folder:string;video_filename?:string;cover_filename?:string;created_at:string;revision:number;has_cover?:boolean;cover_error?:string|null;duration?:number;smart_color?:SmartColor;opening_hook?:{action:string;added_seconds:number}}
+type PublicationState={published_at:string|null;publication_revision:number}
+type Output=Partial<PublicationState> & {sharing_profile?:SharingProfile;id:string;folder:string;video_filename?:string;cover_filename?:string;created_at:string;revision:number;has_cover?:boolean;cover_error?:string|null;duration?:number;smart_color?:SmartColor;opening_hook?:{action:string;added_seconds:number}}
 type TranscriptBackup={id:string;created_at:string;revision:number;model:string}
 type Recovery={status:string;message:string;retry:boolean;available_mb:number|null;required_mb:number}
 type ProcessingReport={total_seconds:number;min_available_mb:number|null;stages:{name:string;seconds:number;ok:boolean}[];ok:boolean}
@@ -299,6 +300,8 @@ function App(){
   const [asrScript,setAsrScript]=useState('')
   const [asrVocabulary,setAsrVocabulary]=useState('')
   const [activeOutput,setActiveOutput]=useState<Output|null>(null)
+  const [publicationPending,setPublicationPending]=useState<string|null>(null)
+  const publicationInFlight=useRef(false)
   const [colorChoice,setColorChoice]=useState<{id:string;value:ColorTreatment}|null>(null)
   const [hookPreview,setHookPreview]=useState(false)
   const hookPreviewRef=useRef<{start:number;end:number}|null>(null)
@@ -508,6 +511,18 @@ function App(){
     }catch(e){setDeleteError((e as Error).message)}
     finally{setDeleting(false);setWorking(false)}
   }
+  const togglePublication=async(pid:string,o:Output)=>{
+    if(publicationInFlight.current)return
+    publicationInFlight.current=true;setPublicationPending(o.id)
+    const published=!o.published_at
+    try{
+      const next=await api<PublicationState>('/projects/'+encodeURIComponent(pid)+'/outputs/'+encodeURIComponent(o.id)+'/publication',{...payload({published,publication_revision:o.publication_revision??0}),method:'PUT'})
+      refreshGeneration.current++
+      setProjects(old=>old.map(item=>item.id===pid?{...item,outputs:item.outputs.map(output=>output.id===o.id&&(output.publication_revision??0)<=next.publication_revision?{...output,...next}:output)}:item))
+      notify('success',published?'Output ditandai Published.':'Tanda Published dibatalkan.')
+    }catch(e){notify('error',(e as Error).message)}
+    finally{publicationInFlight.current=false;setPublicationPending(null);void refresh()}
+  }
   const action=async(fn:()=>Promise<Project>,message?:string)=>{
     if(framing.pending){notify('info','Tunggu Auto Save Framing.');return}
     setWorking(true)
@@ -620,7 +635,7 @@ function App(){
         <div id="history-panel-projects" className="history-projects-pane" role="tabpanel" aria-labelledby="history-tab-projects" hidden={historyTab!=='projects'}>
           <ProjectHistory projects={projects} data={storageData} filter={historyFilter} setFilter={setHistoryFilter} onOpen={id=>{if(id===selected){setHistoryOpen(false);return}choose(id)}} onDelete={openDelete} onPin={pinProject} pinning={storageMutating} busy={busy} working={working||deleting} statusLabels={statusLabels}/>
         </div>
-        {historyTab==='overview'&&<div id="history-panel-overview" className="history-overview-pane" role="tabpanel" aria-labelledby="history-tab-overview"><ContentOverview refreshKey={projects.map(p=>p.id+':'+p.outputs.length).sort().join('|')}/></div>}
+        {historyTab==='overview'&&<div id="history-panel-overview" className="history-overview-pane" role="tabpanel" aria-labelledby="history-tab-overview"><ContentOverview refreshKey={JSON.stringify(projects.map(p=>[p.id,p.outputs.map(o=>[o.id,o.publication_revision??0])]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))))}/></div>}
       </>}
       <dialog ref={deleteDialog} className="delete-dialog" aria-labelledby="delete-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeleteOpen(false)}}>
         <div className="delete-heading"><div className="delete-symbol"><Trash2 size={23}/></div><div><h2 id="delete-title">Hapus project?</h2><p>{deleteTarget?.settings.product}</p></div></div>
@@ -757,7 +772,7 @@ function App(){
             </div>
             <div className="workspace-pane" hidden={tab!=='exports'}>
             {!p.outputs.length&&<section className="panel empty-state"><Film size={33}/><strong>Belum ada output</strong><p>Approve subtitle dan render final untuk menyimpan video dan thumbnail.</p></section>}
-            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>{o.video_filename??'final.mp4'} · Subtitle rev {o.revision}{o.duration?' · '+time(o.duration):''}</small>{o.opening_hook?.action==='cold_copy'&&<small>Cold Copy · +{o.opening_hook.added_seconds.toFixed(2)} detik</small>}{o.sharing_profile&&<small>{SHARING_PROFILES[o.sharing_profile]?.label??o.sharing_profile}</small>}{o.smart_color&&<small>Color · {o.smart_color.locked?'Warm (prepared)':COLOR_LABELS[o.smart_color.effective]}</small>}{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download={o.cover_filename??'cover.jpg'}>Download thumbnail</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}</div><button className="icon-btn" title="Preview hasil" onClick={()=>{setCanvasMode('video');stopHookPreview();setActiveOutput(o)}}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});notify('success','Folder dibuka.')}catch(e){notify('error',(e as Error).message)}}}><FolderOpen size={18}/></button></div>)}</section>}
+            {!!p.outputs.length&&<section className="panel"><div className="section-heading slim"><div><h2>Render history</h2><p>{p.outputs.length} output tersimpan</p></div></div>{[...p.outputs].reverse().map(o=><div className="output-row render-output-row" key={o.id}><div className="project-icon"><Film size={20}/></div><div className="output-label"><strong>{o.folder}</strong><small>{o.video_filename??'final.mp4'} · Subtitle rev {o.revision}{o.duration?' · '+time(o.duration):''}</small>{o.opening_hook?.action==='cold_copy'&&<small>Cold Copy · +{o.opening_hook.added_seconds.toFixed(2)} detik</small>}{o.sharing_profile&&<small>{SHARING_PROFILES[o.sharing_profile]?.label??o.sharing_profile}</small>}{o.smart_color&&<small>Color · {o.smart_color.locked?'Warm (prepared)':COLOR_LABELS[o.smart_color.effective]}</small>}{o.has_cover&&<a href={'/api/projects/'+p.id+'/outputs/'+o.id+'/cover'} download={o.cover_filename??'cover.jpg'}>Download thumbnail</a>}{o.cover_error&&<small>Cover gagal: {o.cover_error}</small>}{o.published_at&&<small className="publication-date">Published · {new Date(o.published_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</small>}</div><div className="render-output-actions"><button className="icon-btn" title="Preview hasil" onClick={()=>{setCanvasMode('video');stopHookPreview();setActiveOutput(o)}}><Play size={17}/></button><a className="icon-btn" title="Download final" href={'/api/projects/'+p.id+'/outputs/'+o.id+'/download'}><Download size={17}/></a><button className="icon-btn" title="Open output folder" onClick={async()=>{try{await api('/projects/'+p.id+'/outputs/'+o.id+'/open',{method:'POST'});notify('success','Folder dibuka.')}catch(e){notify('error',(e as Error).message)}}}><FolderOpen size={18}/></button><button type="button" className={'icon-btn publication-action'+(o.published_at?' is-published':'')} title={o.published_at?'Batalkan tanda Published':'Tandai Published'} aria-label={o.published_at?'Batalkan tanda Published':'Tandai Published'} aria-pressed={!!o.published_at} disabled={publicationPending!==null} onClick={()=>void togglePublication(p.id,o)}>{publicationPending===o.id?<LoaderCircle size={18} className="spin"/>:<CheckCircle2 size={18}/>}</button></div></div>)}</section>}
             {p.settings.content_mode!=='sharing'&&!!p.outputs.length&&<SmartCaption key={p.id} id={p.id}/>}
             </div>
           </div>

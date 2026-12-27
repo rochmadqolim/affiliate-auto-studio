@@ -1,6 +1,12 @@
 ﻿# Affiliate Auto Studio
 
-**v0.10.0 — Safe Zone & Framing**
+**v0.10.1 — Publishing Tracker & Overview Simplification**
+
+Pada Exports > Render history, tekan ikon centang per hasil render untuk menandai Published. Tekan kembali untuk membatalkan. Status dan waktu penandaan disimpan lokal, tersinkron melalui polling pada sesi perangkat lain. Ini bukan upload atau verifikasi otomatis oleh platform. Project History menampilkan jumlah Published per output dan filter publikasi.
+
+Overview kini berisi Draft aktif, Konten selesai (render pertama per project), Total render, Published (hasil yang ditandai secara manual pada periode tersebut) dan satu grafik produksi/publikasi. Statistik tetap tercatat setelah cleanup. Status publikasi lama tidak ditebak. Tidak ada dependency baru atau penyiapan ulang.
+
+### Safe Zone & Framing
 
 Affiliate Mode: aktifkan/nonaktifkan panduan Safe Zone dengan ikon scan pada toolbar video. Merah menunjukkan area UI utama yang berisiko tertutup; kuning menunjukkan area promosi sementara. Batas konservatif mengacu pada contoh tampilan normal Shopee, bukan spesifikasi resmi. Peringatan memakai estimasi dimensi subtitle aktif, termasuk stroke/background; snapping lembut saat mendekati batas, tidak mengunci posisi. Tidak ikut dirender. Cover Studio, Sharing, dan posisi subtitle project lama tidak berubah.
 
@@ -113,10 +119,10 @@ Beberapa bagian engine lintas platform, tetapi script instalasi dan deteksi LAN 
 
 ## 5. Instalasi
 
-Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.0 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
+Instal Git, Python dan FFmpeg terlebih dahulu. Buka PowerShell baru dengan izin tulis. Setelah tag v0.10.1 dipublikasikan, clone release ke folder baru (jangan menimpa project existing):
 
 ```powershell
-git clone --branch v0.10.0 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
+git clone --branch v0.10.1 https://github.com/rochmadqolim/affiliate-auto-studio.git AffiliateAutoStudio
 cd AffiliateAutoStudio
 git switch -c main
 .\setup.bat

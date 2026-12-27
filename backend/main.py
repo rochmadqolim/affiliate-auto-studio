@@ -224,11 +224,17 @@ def update(pid:str,**kwargs):
 def folder(pid:str)->Path:
     return PROJECTS/pid
 
-def public(p:dict, available_ram=None, preview_width=None)->dict:
+def public(p:dict, available_ram=None, preview_width=None, publication_states=None)->dict:
     # A prepared file is usable even when transcription fails.
     d=copy.deepcopy(p)
     d.pop("learning_baseline",None)
     d.pop("publishing",None)  # dedicated API; avoid polling caption drafts
+    if d.get("outputs"):
+        if publication_states is None:
+            with LOCK,connect() as con:
+                publication_states=production.publication_states(con,p["id"]).get(p["id"],{})
+        for output in d["outputs"]:
+            output.update(publication_states.get(output["id"],production.publication_state()))
     prepared=folder(p["id"])/"prepared.mp4"
     d["has_preview"]=recovery.file_ok(prepared)
     if d["has_preview"]:
@@ -614,12 +620,12 @@ async def lifespan(app):
         while not stop.wait(3600):STORAGE.tick()
     storage_thread=Thread(target=storage_tick,daemon=True,name="storage-retention")
     storage_thread.start()
-    LOG.info("system event=start version=0.10.0 logical_cpus=%s",os.cpu_count())
+    LOG.info("system event=start version=0.10.1 logical_cpus=%s",os.cpu_count())
     try: yield
     finally:
         stop.set();thread.join(timeout=1);storage_thread.join(timeout=1)
         LOG.info("system event=shutdown")
-app=FastAPI(title="Affiliate Auto Studio",version="0.10.0",lifespan=lifespan)
+app=FastAPI(title="Affiliate Auto Studio",version="0.10.1",lifespan=lifespan)
 class StorageGuard:
     """Bound the multipart stream before Starlette spools it, and hold
     request protection until the response (including FileResponse) completes."""
@@ -759,7 +765,7 @@ def health():
         ffmpeg=False
     return {"ffmpeg":ffmpeg,"models":[size for size in MODELS_CATALOG if model_ready(MODELS,size)],
             "music":sorted(p.name for p in MUSIC.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT and p.resolve().parent==MUSIC.resolve()),
-            "output_dir":str(OUTPUT),"version":"0.10.0","resource":resources.report(),"default_model":recommended_model()}
+            "output_dir":str(OUTPUT),"version":"0.10.1","resource":resources.report(),"default_model":recommended_model()}
 
 class SessionLimit(BaseModel):
     limit:int=Field(ge=1,le=5,strict=True)
@@ -799,7 +805,9 @@ def content_overview(period:Literal["day","week","month","year"]="month",
 def list_projects():
     with LOCK,connect() as con:
         available=resources.memory_bytes()[1];width=resources.profile().preview_width
-        return [public(json.loads(row[0]),available,width) for row in con.execute("SELECT body FROM projects ORDER BY updated DESC")]
+        states=production.publication_states(con)
+        rows=[json.loads(row[0]) for row in con.execute("SELECT body FROM projects ORDER BY updated DESC")]
+        return [public(p,available,width,states.get(p["id"],{})) for p in rows]
 
 @app.post("/api/projects",status_code=201)
 def create_project(config:str=Form(...),video:UploadFile=File(...)):
@@ -1263,6 +1271,21 @@ def output_record(pid,oid):
     record=next((o for o in p["outputs"] if o["id"]==oid),None)
     if not record: raise HTTPException(404,"Output tidak ditemukan.")
     return record
+
+class PublicationRequest(BaseModel):
+    published: bool=Field(strict=True)
+    publication_revision: int=Field(ge=0,strict=True)
+
+@app.put("/api/projects/{pid}/outputs/{oid}/publication")
+def output_publication(pid:str,oid:str,body:PublicationRequest):
+    with LOCK,connect() as con:
+        p=get(pid)
+        record=next((o for o in p["outputs"] if o["id"]==oid),None)
+        if not record: raise HTTPException(404,"Output tidak ditemukan.")
+        try:
+            return production.set_publication(con,p,record,body.published,body.publication_revision)
+        except production.PublicationConflict as exc:
+            raise HTTPException(409,str(exc)) from exc
 
 def output_file(record,kind):
     root=deletion_path(OUTPUT,record["folder"])
